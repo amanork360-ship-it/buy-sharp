@@ -7,8 +7,12 @@ import {
   Check,
   ClipboardCopy,
   Link2,
+  Lock,
+  LogOut,
   MessageCircle,
   Phone,
+  User,
+  X,
 } from "lucide-react";
 import { useToast } from "@/components/toast-provider";
 import { DEMO_SHOP_SLUG, seedShop } from "@/lib/data/seed";
@@ -27,6 +31,7 @@ import {
 } from "@/lib/format";
 import { appBaseUrl } from "@/lib/paystack-client";
 import { buildReceiptMessage, buildRiderInfo, waMeUrl } from "@/lib/whatsapp";
+import { getInsforgeClient, isInsforgeConfigured } from "@/lib/insforge";
 import type { Order, OrderStatus, Product, Shop } from "@/lib/types";
 
 type Tab = "orders" | "menu";
@@ -38,6 +43,18 @@ export function DashboardClient() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // Vendor Auth State
+  const [currentUser, setCurrentUser] = useState<{
+    id: string;
+    email?: string;
+  } | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const [formName, setFormName] = useState("");
   const [formCategory, setFormCategory] = useState("Rice Dishes");
@@ -57,7 +74,88 @@ export function DashboardClient() {
 
   useEffect(() => {
     void refresh();
+
+    // Check user auth session
+    if (isInsforgeConfigured()) {
+      const insforge = getInsforgeClient();
+      if (insforge) {
+        insforge.auth
+          .getCurrentUser()
+          .then(({ data }) => {
+            if (data?.user) {
+              setCurrentUser({
+                id: data.user.id,
+                email: data.user.email,
+              });
+            }
+          })
+          .catch(() => {});
+      }
+    }
   }, [refresh]);
+
+  async function handleAuth(e: React.FormEvent) {
+    e.preventDefault();
+    setAuthError(null);
+    if (!authEmail.trim() || !authPassword.trim()) {
+      setAuthError("Enter both email and password.");
+      return;
+    }
+    const insforge = getInsforgeClient();
+    if (!insforge) {
+      setAuthError("Database backend not configured.");
+      return;
+    }
+
+    setAuthBusy(true);
+    try {
+      if (authMode === "signin") {
+        const { data, error } = await insforge.auth.signInWithPassword({
+          email: authEmail.trim(),
+          password: authPassword,
+        });
+        if (error) throw error;
+        if (data?.user) {
+          setCurrentUser({ id: data.user.id, email: data.user.email });
+          setAuthOpen(false);
+          toast("Welcome back, Vendor!");
+        }
+      } else {
+        const { data, error } = await insforge.auth.signUp({
+          email: authEmail.trim(),
+          password: authPassword,
+        });
+        if (error) throw error;
+        if (data?.user) {
+          setCurrentUser({ id: data.user.id, email: data.user.email });
+          // If shop is unowned, link to this newly registered vendor
+          if (shop.id && !shop.ownerId) {
+            await insforge.database
+              .from("shops")
+              .update({ owner_id: data.user.id })
+              .eq("id", shop.id);
+          }
+          setAuthOpen(false);
+          toast("Vendor account created!");
+        }
+      }
+      await refresh();
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : "Authentication failed");
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function handleSignOut() {
+    const insforge = getInsforgeClient();
+    if (insforge) {
+      await insforge.auth.signOut();
+    }
+    setCurrentUser(null);
+    toast("Signed out");
+    await refresh();
+  }
 
   async function copyShopLink() {
     const url = `${appBaseUrl()}/shop/${shop.slug}`;
@@ -104,7 +202,7 @@ export function DashboardClient() {
       return;
     }
     const product: Product = {
-      id: editingId ?? `prod_${Date.now()}`,
+      id: editingId ?? `b${Date.now().toString(16).padStart(31, "0")}`,
       shopId: shop.id,
       name: formName.trim(),
       category: formCategory,
@@ -138,51 +236,89 @@ export function DashboardClient() {
       <header className="sticky top-0 z-20 border-b border-border bg-card px-4 pb-3 pt-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-primary">
-              TɔSharp Vendor
-            </p>
+            <div className="flex items-center gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-primary">
+                TɔSharp Vendor
+              </p>
+              {currentUser ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-primary-dark">
+                  <User className="h-2.5 w-2.5" />
+                  Verified
+                </span>
+              ) : null}
+            </div>
             <h1 className="font-display text-xl font-semibold text-foreground">
               {shop.name}
             </h1>
-            <p className="text-xs text-muted">Open demo · no login required</p>
+            <p className="text-xs text-muted">
+              {currentUser
+                ? `Logged in: ${currentUser.email}`
+                : "Open demo · Sign in for ownership & RLS"}
+            </p>
           </div>
-          <Link
-            href={`/shop/${shop.slug}`}
-            className="rounded-xl bg-background px-3 py-2 text-xs font-semibold text-primary ring-1 ring-border"
-          >
-            View shop
-          </Link>
+          <div className="flex items-center gap-1.5">
+            {currentUser ? (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                title="Sign out"
+                className="flex items-center gap-1 rounded-xl bg-slate-100 px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode("signin");
+                  setAuthOpen(true);
+                }}
+                className="flex items-center gap-1 rounded-xl bg-primary/10 px-2.5 py-2 text-xs font-semibold text-primary hover:bg-primary/20"
+              >
+                <Lock className="h-3 w-3" />
+                Sign In
+              </button>
+            )}
+            <Link
+              href={`/shop/${shop.slug}`}
+              className="rounded-xl bg-background px-3 py-2 text-xs font-semibold text-primary ring-1 ring-border"
+            >
+              View shop
+            </Link>
+          </div>
         </div>
+
         <button
           type="button"
           onClick={copyShopLink}
-          className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-2.5 text-sm font-bold text-white"
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-2.5 text-sm font-bold text-white shadow-sm"
         >
           <Link2 className="h-4 w-4" />
           Copy Shop Link
         </button>
+
         <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-background p-1">
           <button
             type="button"
             onClick={() => setTab("orders")}
-            className={`rounded-lg py-2 text-sm font-semibold ${
+            className={`rounded-lg py-2 text-sm font-semibold transition ${
               tab === "orders"
                 ? "bg-card text-foreground shadow-sm"
                 : "text-muted"
             }`}
           >
-            Live Orders
+            Live Orders ({orders.length})
           </button>
           <button
             type="button"
             onClick={() => setTab("menu")}
-            className={`rounded-lg py-2 text-sm font-semibold ${
+            className={`rounded-lg py-2 text-sm font-semibold transition ${
               tab === "menu"
                 ? "bg-card text-foreground shadow-sm"
                 : "text-muted"
             }`}
           >
-            Menu & Stock
+            Menu & Stock ({products.length})
           </button>
         </div>
       </header>
@@ -190,9 +326,20 @@ export function DashboardClient() {
       <main className="flex-1 space-y-3 px-4 py-4">
         {tab === "orders" ? (
           orders.length === 0 ? (
-            <p className="py-16 text-center text-sm text-muted">
-              No paid orders yet.
-            </p>
+            <div className="py-16 text-center">
+              <p className="font-display text-base font-semibold text-foreground">
+                No paid orders yet
+              </p>
+              <p className="mt-1 text-sm text-muted">
+                Orders placed in the customer storefront will appear here live.
+              </p>
+              <Link
+                href={`/shop/${shop.slug}`}
+                className="mt-3 inline-block rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white"
+              >
+                Place a test order
+              </Link>
+            </div>
           ) : (
             orders.map((order) => (
               <article
@@ -224,7 +371,7 @@ export function DashboardClient() {
 
                 <p className="text-sm text-muted">
                   {order.fulfillment === "delivery"
-                    ? order.landmark
+                    ? `Deliver to: ${order.landmark}`
                     : "Pickup order"}
                 </p>
                 <a
@@ -243,7 +390,7 @@ export function DashboardClient() {
                   <button
                     type="button"
                     onClick={() => sendReceipt(order)}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] py-2.5 text-sm font-bold text-white"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] py-2.5 text-sm font-bold text-white shadow-sm"
                   >
                     <MessageCircle className="h-4 w-4" />
                     Send Receipt
@@ -251,7 +398,7 @@ export function DashboardClient() {
                   <button
                     type="button"
                     onClick={() => void copyRider(order)}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-white py-2.5 text-sm font-semibold text-foreground"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-white py-2.5 text-sm font-semibold text-foreground shadow-sm"
                   >
                     <ClipboardCopy className="h-4 w-4" />
                     Copy Rider Info
@@ -260,9 +407,9 @@ export function DashboardClient() {
                     <button
                       type="button"
                       onClick={() => void setStatus(order, "preparing")}
-                      className={`rounded-xl py-2 text-xs font-bold ${
+                      className={`rounded-xl py-2 text-xs font-bold transition ${
                         order.status === "preparing"
-                          ? "bg-amber-100 text-amber-900"
+                          ? "bg-amber-100 text-amber-900 ring-1 ring-amber-300"
                           : "bg-background text-muted ring-1 ring-border"
                       }`}
                     >
@@ -271,9 +418,9 @@ export function DashboardClient() {
                     <button
                       type="button"
                       onClick={() => void setStatus(order, "completed")}
-                      className={`rounded-xl py-2 text-xs font-bold ${
+                      className={`rounded-xl py-2 text-xs font-bold transition ${
                         order.status === "completed"
-                          ? "bg-primary/15 text-primary-dark"
+                          ? "bg-primary/15 text-primary-dark ring-1 ring-primary/30"
                           : "bg-background text-muted ring-1 ring-border"
                       }`}
                     >
@@ -296,7 +443,7 @@ export function DashboardClient() {
               <input
                 value={formName}
                 onChange={(e) => setFormName(e.target.value)}
-                placeholder="Name"
+                placeholder="Name (e.g. Jollof & Grilled Chicken)"
                 className="w-full rounded-xl border border-border px-3 py-2.5 text-sm outline-none ring-primary focus:ring-2"
               />
               <select
@@ -311,7 +458,7 @@ export function DashboardClient() {
               <input
                 value={formPrice}
                 onChange={(e) => setFormPrice(e.target.value)}
-                placeholder="Price in GHS"
+                placeholder="Price in GHS (e.g. 55)"
                 inputMode="decimal"
                 className="w-full rounded-xl border border-border px-3 py-2.5 text-sm outline-none ring-primary focus:ring-2"
               />
@@ -331,7 +478,7 @@ export function DashboardClient() {
               <div className="flex gap-2">
                 <button
                   type="submit"
-                  className="flex-1 rounded-xl bg-primary py-2.5 text-sm font-bold text-white"
+                  className="flex-1 rounded-xl bg-primary py-2.5 text-sm font-bold text-white shadow-sm"
                 >
                   {editingId ? "Save changes" : "Add item"}
                 </button>
@@ -386,7 +533,7 @@ export function DashboardClient() {
                       <button
                         type="button"
                         onClick={() => void onToggleStock(product)}
-                        className={`rounded-full px-3 py-1 text-xs font-bold ${
+                        className={`rounded-full px-3 py-1 text-xs font-bold transition ${
                           product.inStock
                             ? "bg-emerald-50 text-primary-dark"
                             : "bg-slate-100 text-slate-600"
@@ -402,6 +549,87 @@ export function DashboardClient() {
           </>
         )}
       </main>
+
+      {/* Vendor Auth Modal */}
+      {authOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+            onClick={() => setAuthOpen(false)}
+          />
+          <div className="relative w-full max-w-sm rounded-3xl bg-card p-6 shadow-2xl ring-1 ring-border">
+            <div className="flex items-center justify-between pb-3">
+              <h3 className="font-display text-lg font-semibold text-foreground">
+                {authMode === "signin" ? "Vendor Sign In" : "Register Shop Account"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setAuthOpen(false)}
+                className="rounded-full p-1.5 text-muted hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAuth} className="mt-3 space-y-3">
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-muted">Email</span>
+                <input
+                  type="email"
+                  required
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  placeholder="vendor@kitchen.com"
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none ring-primary focus:ring-2"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-muted">Password</span>
+                <input
+                  type="password"
+                  required
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none ring-primary focus:ring-2"
+                />
+              </label>
+
+              {authError ? (
+                <p className="text-xs font-medium text-danger">{authError}</p>
+              ) : null}
+
+              <button
+                type="submit"
+                disabled={authBusy}
+                className="w-full rounded-xl bg-primary py-2.5 text-sm font-bold text-white transition hover:bg-primary-dark disabled:opacity-50"
+              >
+                {authBusy
+                  ? "Authenticating…"
+                  : authMode === "signin"
+                    ? "Sign In"
+                    : "Create Account"}
+              </button>
+            </form>
+
+            <div className="mt-4 text-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode(authMode === "signin" ? "signup" : "signin");
+                  setAuthError(null);
+                }}
+                className="text-xs font-semibold text-primary hover:underline"
+              >
+                {authMode === "signin"
+                  ? "Don't have an account? Create one"
+                  : "Already registered? Sign in"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

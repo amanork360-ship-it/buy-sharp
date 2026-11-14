@@ -65,20 +65,16 @@ export function CheckoutDrawer({ open, onClose, shop, products }: Props) {
         customerPhone: phone.trim(),
         fulfillment,
         landmark: fulfillment === "delivery" ? landmark.trim() : "Pickup",
-        totalGhs: total,
-        paymentMethod: "mtn_momo",
         items: cartItems.map(({ product, quantity }) => ({
           productId: product.id,
-          name: product.name,
           quantity,
-          unitPriceGhs: product.priceGhs,
         })),
       });
       clear();
       onClose();
       router.push(`/receipt/${order.id}`);
-    } catch {
-      setError("Could not create order. Try again.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not create order. Try again.");
     } finally {
       setBusy(false);
     }
@@ -90,40 +86,37 @@ export function CheckoutDrawer({ open, onClose, shop, products }: Props) {
       setError("Enter your name and WhatsApp number.");
       return;
     }
+    if (fulfillment === "delivery" && !landmark.trim()) {
+      setError("Add a delivery landmark.");
+      return;
+    }
     setBusy(true);
     try {
-      const reference = `tosharp_${Date.now()}`;
-      const res = await fetch("/api/paystack/initialize", {
+      const res = await fetch("/api/orders/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email: `${phone.replace(/\D/g, "")}@customer.tosharp.app`,
-          amountGhs: total,
-          reference,
-          callbackUrl: `${appBaseUrl()}/api/paystack/verify?reference=${reference}`,
-          metadata: {
-            shopId: shop.id,
-            customerName: name.trim(),
-            customerPhone: phone.trim(),
-            fulfillment,
-            landmark: fulfillment === "delivery" ? landmark.trim() : "Pickup",
-            items: cartItems.map(({ product, quantity }) => ({
-              productId: product.id,
-              name: product.name,
-              quantity,
-              unitPriceGhs: product.priceGhs,
-            })),
-          },
+          shopId: shop.id,
+          customerName: name.trim(),
+          customerPhone: phone.trim(),
+          fulfillment,
+          landmark: fulfillment === "delivery" ? landmark.trim() : "Pickup",
+          items: cartItems.map(({ product, quantity }) => ({
+            productId: product.id,
+            quantity,
+          })),
+          simulate: false,
         }),
       });
       const json = (await res.json()) as {
-        authorization_url?: string;
+        authorizationUrl?: string;
         error?: string;
       };
-      if (!res.ok || !json.authorization_url) {
-        throw new Error(json.error || "Paystack init failed");
+      if (!res.ok || !json.authorizationUrl) {
+        throw new Error(json.error || "Paystack initialization failed");
       }
-      window.location.href = json.authorization_url;
+      clear();
+      window.location.href = json.authorizationUrl;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Payment init failed");
       setBusy(false);

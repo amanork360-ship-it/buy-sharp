@@ -1,6 +1,6 @@
 export type FulfillmentType = "delivery" | "pickup";
 
-export type OrderStatus = "preparing" | "completed";
+export type OrderStatus = "preparing" | "completed" | "cancelled";
 
 export type PaymentStatus = "pending" | "paid" | "failed";
 
@@ -12,6 +12,7 @@ export type PaymentMethod =
 
 export interface Shop {
   id: string;
+  ownerId?: string | null;
   name: string;
   slug: string;
   logoUrl: string;
@@ -53,6 +54,21 @@ export interface Order {
   createdAt: string;
 }
 
+export interface PaymentRecord {
+  id: string;
+  orderId: string;
+  shopId: string;
+  provider: string;
+  reference: string;
+  amountGhs: number;
+  currency: string;
+  status: "pending" | "success" | "failed";
+  channel?: string | null;
+  paidAt?: string | null;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+}
+
 export interface CartLine {
   productId: string;
   quantity: number;
@@ -64,7 +80,6 @@ export interface CheckoutPayload {
   customerPhone: string;
   fulfillment: FulfillmentType;
   landmark: string;
-  items: OrderItem[];
-  totalGhs: number;
-  paymentMethod: PaymentMethod;
+  items: { productId: string; quantity: number }[];
+  paymentMethod?: PaymentMethod;
 }

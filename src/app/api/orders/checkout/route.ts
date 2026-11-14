@@ -1,0 +1,263 @@
+import { NextResponse } from "next/server";
+import { getInsforgeClient, isInsforgeConfigured } from "@/lib/insforge";
+import { seedProducts, seedShop } from "@/lib/data/seed";
+import { nextOrderNumber } from "@/lib/data/storage";
+import { appBaseUrl } from "@/lib/paystack-client";
+import type { FulfillmentType, Order, OrderItem } from "@/lib/types";
+
+interface CheckoutRequest {
+  shopId: string;
+  customerName: string;
+  customerPhone: string;
+  fulfillment: FulfillmentType;
+  landmark?: string;
+  items: { productId: string; quantity: number }[];
+  simulate?: boolean;
+}
+
+export async function POST(req: Request) {
+  try {
+    const body = (await req.json()) as CheckoutRequest;
+    const {
+      shopId,
+      customerName,
+      customerPhone,
+      fulfillment,
+      landmark = "",
+      items,
+      simulate = false,
+    } = body;
+
+    // 1. Validation
+    if (!shopId || !customerName?.trim() || !customerPhone?.trim()) {
+      return NextResponse.json(
+        { error: "Customer name, phone, and shop are required." },
+        { status: 400 },
+      );
+    }
+
+    if (!items || !Array.isArray(items) || items.length === 0) {
+      return NextResponse.json(
+        { error: "Cart cannot be empty." },
+        { status: 400 },
+      );
+    }
+
+    // 2. Authoritative Price Calculation (Server-Side Price Validation)
+    let authoritativeProducts: {
+      id: string;
+      name: string;
+      priceGhs: number;
+      inStock: boolean;
+      shopId: string;
+    }[] = [];
+
+    const insforge = getInsforgeClient();
+    if (isInsforgeConfigured() && insforge) {
+      const productIds = items.map((i) => i.productId);
+      const { data, error } = await insforge.database
+        .from("products")
+        .select("id, name, price_ghs, in_stock, shop_id")
+        .in("id", productIds)
+        .eq("shop_id", shopId);
+
+      if (!error && data && data.length > 0) {
+        authoritativeProducts = (data as Record<string, unknown>[]).map((row) => ({
+          id: String(row.id),
+          name: String(row.name),
+          priceGhs: Number(row.price_ghs),
+          inStock: Boolean(row.in_stock),
+          shopId: String(row.shop_id),
+        }));
+      }
+    }
+
+    // Fallback to seed in dev/demo if not found in DB
+    if (authoritativeProducts.length === 0) {
+      authoritativeProducts = seedProducts.map((p) => ({
+        id: p.id,
+        name: p.name,
+        priceGhs: p.priceGhs,
+        inStock: p.inStock,
+        shopId: p.shopId,
+      }));
+    }
+
+    // Verify stock and compute total on server
+    let serverTotalGhs = 0;
+    const verifiedOrderItems: OrderItem[] = [];
+
+    for (const item of items) {
+      const match = authoritativeProducts.find((p) => p.id === item.productId);
+      if (!match) {
+        return NextResponse.json(
+          { error: `Product ID ${item.productId} not found in this shop.` },
+          { status: 400 },
+        );
+      }
+      if (!match.inStock) {
+        return NextResponse.json(
+          { error: `"${match.name}" is currently out of stock.` },
+          { status: 400 },
+        );
+      }
+      const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+      serverTotalGhs += match.priceGhs * qty;
+      verifiedOrderItems.push({
+        productId: match.id,
+        name: match.name,
+        quantity: qty,
+        unitPriceGhs: match.priceGhs,
+      });
+    }
+
+    serverTotalGhs = Math.round(serverTotalGhs * 100) / 100;
+
+    // 3. Generate Order and Payment References
+    const orderId = crypto.randomUUID();
+    const reference = `tosharp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const orderNumber = nextOrderNumber();
+
+    const orderRecord: Order = {
+      id: orderId,
+      shopId,
+      orderNumber,
+      customerName: customerName.trim(),
+      customerPhone: customerPhone.trim(),
+      fulfillment,
+      landmark: fulfillment === "delivery" ? landmark.trim() : "Pickup",
+      status: "preparing",
+      paymentStatus: simulate ? "paid" : "pending",
+      paymentMethod: simulate ? "simulated" : "mtn_momo",
+      totalGhs: serverTotalGhs,
+      items: verifiedOrderItems,
+      createdAt: new Date().toISOString(),
+    };
+
+    // 4. Persist to InsForge (PostgreSQL) if configured
+    if (isInsforgeConfigured() && insforge) {
+      // Insert Order
+      const { error: orderError } = await insforge.database.from("orders").insert([
+        {
+          id: orderRecord.id,
+          shop_id: orderRecord.shopId,
+          order_number: orderRecord.orderNumber,
+          customer_name: orderRecord.customerName,
+          customer_phone: orderRecord.customerPhone,
+          fulfillment: orderRecord.fulfillment,
+          landmark: orderRecord.landmark,
+          status: orderRecord.status,
+          payment_status: orderRecord.paymentStatus,
+          payment_method: orderRecord.paymentMethod,
+          total_ghs: orderRecord.totalGhs,
+          items: orderRecord.items,
+        },
+      ]);
+
+      if (orderError) {
+        console.error("Order creation error:", orderError);
+        if (process.env.NODE_ENV === "production") {
+          return NextResponse.json(
+            { error: "Could not create order in database." },
+            { status: 500 },
+          );
+        }
+      }
+
+      // Insert Payment Ledger Record
+      const { error: paymentError } = await insforge.database.from("payments").insert([
+        {
+          order_id: orderRecord.id,
+          shop_id: orderRecord.shopId,
+          provider: "paystack",
+          reference,
+          amount_ghs: serverTotalGhs,
+          currency: "GHS",
+          status: simulate ? "success" : "pending",
+          channel: simulate ? "simulated" : "mobile_money",
+          paid_at: simulate ? new Date().toISOString() : null,
+          metadata: {
+            customerName,
+            customerPhone,
+            fulfillment,
+          },
+        },
+      ]);
+
+      if (paymentError) {
+        console.error("Payment ledger error:", paymentError);
+      }
+    }
+
+    // 5. Handle Simulated vs. Real Paystack Checkout
+    if (simulate) {
+      return NextResponse.json({
+        success: true,
+        orderId: orderRecord.id,
+        order: orderRecord,
+        simulated: true,
+      });
+    }
+
+    // Real Paystack Checkout
+    const paystackSecret = process.env.PAYSTACK_SECRET_KEY;
+    if (!paystackSecret) {
+      return NextResponse.json(
+        { error: "Paystack secret key is not configured on the server." },
+        { status: 500 },
+      );
+    }
+
+    const cleanPhone = customerPhone.replace(/\D/g, "");
+    const email = `${cleanPhone || "customer"}@customer.tosharp.app`;
+    const callbackUrl = `${appBaseUrl()}/api/paystack/verify?reference=${reference}`;
+
+    const paystackRes = await fetch(
+      "https://api.paystack.co/transaction/initialize",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${paystackSecret}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email,
+          amount: Math.round(serverTotalGhs * 100), // Pesewas
+          currency: "GHS",
+          reference,
+          callback_url: callbackUrl,
+          channels: ["mobile_money", "card"],
+          metadata: {
+            orderId: orderRecord.id,
+            shopId,
+            customerName: customerName.trim(),
+            customerPhone: customerPhone.trim(),
+            fulfillment,
+            landmark: orderRecord.landmark,
+          },
+        }),
+      },
+    );
+
+    const paystackData = await paystackRes.json();
+    if (!paystackRes.ok || !paystackData.status) {
+      return NextResponse.json(
+        { error: paystackData.message || "Paystack initialization failed." },
+        { status: 502 },
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      authorizationUrl: paystackData.data.authorization_url,
+      orderId: orderRecord.id,
+      reference,
+    });
+  } catch (err) {
+    console.error("Checkout route error:", err);
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Internal checkout error" },
+      { status: 500 },
+    );
+  }
+}

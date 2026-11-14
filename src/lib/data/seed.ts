@@ -1,9 +1,10 @@
 import type { Order, Product, Shop } from "@/lib/types";
 
 export const DEMO_SHOP_SLUG = "amas-kitchen";
+export const DEMO_SHOP_ID = "a0000000-0000-0000-0000-000000000001";
 
 export const seedShop: Shop = {
-  id: "shop_ama",
+  id: DEMO_SHOP_ID,
   name: "Ama's Kitchen",
   slug: DEMO_SHOP_SLUG,
   logoUrl: "/shop-logo.svg",
@@ -13,8 +14,8 @@ export const seedShop: Shop = {
 
 export const seedProducts: Product[] = [
   {
-    id: "prod_jollof",
-    shopId: "shop_ama",
+    id: "b0000000-0000-0000-0000-000000000001",
+    shopId: DEMO_SHOP_ID,
     name: "Jollof & Grilled Chicken",
     category: "Rice Dishes",
     description: "Smoky party jollof with juicy grilled chicken",
@@ -24,8 +25,8 @@ export const seedProducts: Product[] = [
     inStock: true,
   },
   {
-    id: "prod_waakye",
-    shopId: "shop_ama",
+    id: "b0000000-0000-0000-0000-000000000002",
+    shopId: DEMO_SHOP_ID,
     name: "Waakye Special",
     category: "Rice Dishes",
     description: "Waakye with wele, egg, shito & gari",
@@ -35,8 +36,8 @@ export const seedProducts: Product[] = [
     inStock: true,
   },
   {
-    id: "prod_fried_rice",
-    shopId: "shop_ama",
+    id: "b0000000-0000-0000-0000-000000000003",
+    shopId: DEMO_SHOP_ID,
     name: "Fried Rice & Fish",
     category: "Rice Dishes",
     description: "Vegetable fried rice with crispy tilapia",
@@ -46,8 +47,8 @@ export const seedProducts: Product[] = [
     inStock: true,
   },
   {
-    id: "prod_banku",
-    shopId: "shop_ama",
+    id: "b0000000-0000-0000-0000-000000000004",
+    shopId: DEMO_SHOP_ID,
     name: "Banku & Okro Stew",
     category: "Rice Dishes",
     description: "Soft banku with rich okro stew & crab",
@@ -57,8 +58,8 @@ export const seedProducts: Product[] = [
     inStock: false,
   },
   {
-    id: "prod_asaana",
-    shopId: "shop_ama",
+    id: "b0000000-0000-0000-0000-000000000005",
+    shopId: DEMO_SHOP_ID,
     name: "Large Asaana Drink",
     category: "Drinks",
     description: "Chilled fermented maize drink",
@@ -68,8 +69,8 @@ export const seedProducts: Product[] = [
     inStock: true,
   },
   {
-    id: "prod_sobolo",
-    shopId: "shop_ama",
+    id: "b0000000-0000-0000-0000-000000000006",
+    shopId: DEMO_SHOP_ID,
     name: "Sobolo (Hibiscus)",
     category: "Drinks",
     description: "Sweet-spicy bissap in a bottle",
@@ -79,8 +80,8 @@ export const seedProducts: Product[] = [
     inStock: true,
   },
   {
-    id: "prod_malt",
-    shopId: "shop_ama",
+    id: "b0000000-0000-0000-0000-000000000007",
+    shopId: DEMO_SHOP_ID,
     name: "Malta Guinness",
     category: "Drinks",
     description: "Ice-cold bottled malta",
@@ -90,8 +91,8 @@ export const seedProducts: Product[] = [
     inStock: true,
   },
   {
-    id: "prod_kelewele",
-    shopId: "shop_ama",
+    id: "b0000000-0000-0000-0000-000000000008",
+    shopId: DEMO_SHOP_ID,
     name: "Kelewele",
     category: "Extras",
     description: "Spicy fried plantain cubes",
@@ -101,8 +102,8 @@ export const seedProducts: Product[] = [
     inStock: true,
   },
   {
-    id: "prod_chicken_wings",
-    shopId: "shop_ama",
+    id: "b0000000-0000-0000-0000-000000000009",
+    shopId: DEMO_SHOP_ID,
     name: "Extra Chicken Wings",
     category: "Extras",
     description: "3 pieces grilled wings",
@@ -112,8 +113,8 @@ export const seedProducts: Product[] = [
     inStock: true,
   },
   {
-    id: "prod_shito",
-    shopId: "shop_ama",
+    id: "b0000000-0000-0000-0000-000000000010",
+    shopId: DEMO_SHOP_ID,
     name: "Extra Shito",
     category: "Extras",
     description: "Homemade black pepper sauce",
@@ -126,8 +127,8 @@ export const seedProducts: Product[] = [
 
 export const seedOrders: Order[] = [
   {
-    id: "order_demo_042",
-    shopId: "shop_ama",
+    id: "c0000000-0000-0000-0000-000000000042",
+    shopId: DEMO_SHOP_ID,
     orderNumber: 42,
     customerName: "Kwame",
     customerPhone: "0244123456",
@@ -139,13 +140,13 @@ export const seedOrders: Order[] = [
     totalGhs: 122,
     items: [
       {
-        productId: "prod_jollof",
+        productId: "b0000000-0000-0000-0000-000000000001",
         name: "Jollof & Grilled Chicken",
         quantity: 2,
         unitPriceGhs: 55,
       },
       {
-        productId: "prod_asaana",
+        productId: "b0000000-0000-0000-0000-000000000005",
         name: "Large Asaana Drink",
         quantity: 1,
         unitPriceGhs: 12,
