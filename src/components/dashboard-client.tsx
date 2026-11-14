@@ -75,6 +75,11 @@ export function DashboardClient() {
   useEffect(() => {
     void refresh();
 
+    // Poll for new orders every 30 seconds so paid orders appear without manual refresh
+    const interval = setInterval(() => {
+      void refresh();
+    }, 30_000);
+
     // Check user auth session
     if (isInsforgeConfigured()) {
       const insforge = getInsforgeClient();
@@ -92,6 +97,8 @@ export function DashboardClient() {
           .catch(() => {});
       }
     }
+
+    return () => clearInterval(interval);
   }, [refresh]);
 
   async function handleAuth(e: React.FormEvent) {
@@ -297,28 +304,38 @@ export function DashboardClient() {
           Copy Shop Link
         </button>
 
-        <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-background p-1">
+        <div className="mt-3 flex items-center gap-1">
+          <div className="grid flex-1 grid-cols-2 gap-1 rounded-xl bg-background p-1">
+            <button
+              type="button"
+              onClick={() => setTab("orders")}
+              className={`rounded-lg py-2 text-sm font-semibold transition ${
+                tab === "orders"
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted"
+              }`}
+            >
+              Live Orders ({orders.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("menu")}
+              className={`rounded-lg py-2 text-sm font-semibold transition ${
+                tab === "menu"
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted"
+              }`}
+            >
+              Menu & Stock ({products.length})
+            </button>
+          </div>
           <button
             type="button"
-            onClick={() => setTab("orders")}
-            className={`rounded-lg py-2 text-sm font-semibold transition ${
-              tab === "orders"
-                ? "bg-card text-foreground shadow-sm"
-                : "text-muted"
-            }`}
+            onClick={() => void refresh()}
+            title="Refresh orders"
+            className="flex items-center justify-center rounded-xl bg-background p-2 ring-1 ring-border hover:bg-card"
           >
-            Live Orders ({orders.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("menu")}
-            className={`rounded-lg py-2 text-sm font-semibold transition ${
-              tab === "menu"
-                ? "bg-card text-foreground shadow-sm"
-                : "text-muted"
-            }`}
-          >
-            Menu & Stock ({products.length})
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
           </button>
         </div>
       </header>
