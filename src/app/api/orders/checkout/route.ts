@@ -1,9 +1,30 @@
 import { NextResponse } from "next/server";
 import { getInsforgeClient, isInsforgeConfigured } from "@/lib/insforge";
-import { seedProducts, seedShop } from "@/lib/data/seed";
-import { nextOrderNumber } from "@/lib/data/storage";
+import { seedProducts } from "@/lib/data/seed";
 import { appBaseUrl } from "@/lib/paystack-client";
 import type { FulfillmentType, Order, OrderItem } from "@/lib/types";
+
+/** Get the next order number for a shop from the DB (MAX + 1) or fallback to 1. */
+async function nextDbOrderNumber(
+  insforge: ReturnType<typeof getInsforgeClient>,
+  shopId: string,
+): Promise<number> {
+  try {
+    const { data } = await insforge!.database
+      .from("orders")
+      .select("order_number")
+      .eq("shop_id", shopId)
+      .order("order_number", { ascending: false })
+      .limit(1);
+    const rows = data as { order_number: number }[] | null;
+    if (rows && rows.length > 0) {
+      return (rows[0].order_number ?? 0) + 1;
+    }
+    return 1;
+  } catch {
+    return Math.floor(Math.random() * 90000) + 10000; // random fallback avoids collision
+  }
+}
 
 interface CheckoutRequest {
   shopId: string;
@@ -116,7 +137,14 @@ export async function POST(req: Request) {
     // 3. Generate Order and Payment References
     const orderId = crypto.randomUUID();
     const reference = `tosharp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    const orderNumber = nextOrderNumber();
+
+    // Order number: DB-authoritative (MAX per shop + 1) or fallback for seed/demo
+    let orderNumber = 1;
+    if (isInsforgeConfigured() && insforge) {
+      orderNumber = await nextDbOrderNumber(insforge, shopId);
+    } else {
+      orderNumber = Math.floor(Math.random() * 90000) + 10000;
+    }
 
     const orderRecord: Order = {
       id: orderId,
