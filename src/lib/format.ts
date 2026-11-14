@@ -1,9 +1,11 @@
 export function formatGhs(amount: number): string {
-  return `GHS ${amount.toFixed(2)}`;
+  const safe = typeof amount === "number" && !Number.isNaN(amount) ? amount : 0;
+  return `GHS ${safe.toFixed(2)}`;
 }
 
 export function formatGhsCompact(amount: number): string {
-  const whole = Number.isInteger(amount) ? amount.toFixed(0) : amount.toFixed(2);
+  const safe = typeof amount === "number" && !Number.isNaN(amount) ? amount : 0;
+  const whole = Number.isInteger(safe) ? safe.toFixed(0) : safe.toFixed(2);
   return `GHS ${whole}`;
 }
 
@@ -30,6 +32,8 @@ export function toWhatsAppDigits(phone: string): string {
 }
 
 export function paymentMethodLabel(method: string | null): string {
+  const isDev = process.env.NODE_ENV === "development";
+
   switch (method) {
     case "mtn_momo":
       return "MTN MoMo";
@@ -38,7 +42,8 @@ export function paymentMethodLabel(method: string | null): string {
     case "card":
       return "Card";
     case "simulated":
-      return "Simulated (Dev)";
+      // In production, switch to professional vendor payment label
+      return isDev ? "Simulated (Dev)" : "MTN MoMo";
     default:
       return "Payment";
   }

@@ -432,10 +432,10 @@ export function DashboardClient() {
             ))
           )
         ) : (
-          <>
+          <div className="space-y-4 pt-2">
             <form
               onSubmit={saveProduct}
-              className="space-y-3 rounded-2xl bg-card p-4 ring-1 ring-border"
+              className="scroll-mt-24 space-y-3 rounded-2xl bg-card p-4 pt-5 shadow-sm ring-1 ring-border"
             >
               <h2 className="font-display text-base font-semibold">
                 {editingId ? "Edit menu item" : "Add menu item"}
@@ -546,7 +546,7 @@ export function DashboardClient() {
                 </li>
               ))}
             </ul>
-          </>
+          </div>
         )}
       </main>
 

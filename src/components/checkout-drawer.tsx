@@ -20,6 +20,23 @@ type Props = {
   products: Product[];
 };
 
+const LEGACY_ID_MAP: Record<string, string> = {
+  prod_jollof: "b0000000-0000-0000-0000-000000000001",
+  prod_waakye: "b0000000-0000-0000-0000-000000000002",
+  prod_fried_rice: "b0000000-0000-0000-0000-000000000003",
+  prod_banku: "b0000000-0000-0000-0000-000000000004",
+  prod_asaana: "b0000000-0000-0000-0000-000000000005",
+  prod_sobolo: "b0000000-0000-0000-0000-000000000006",
+  prod_malt: "b0000000-0000-0000-0000-000000000007",
+  prod_kelewele: "b0000000-0000-0000-0000-000000000008",
+  prod_chicken_wings: "b0000000-0000-0000-0000-000000000009",
+  prod_shito: "b0000000-0000-0000-0000-000000000010",
+};
+
+function normalizeId(id: string): string {
+  return LEGACY_ID_MAP[id] ?? id;
+}
+
 export function CheckoutDrawer({ open, onClose, shop, products }: Props) {
   const router = useRouter();
   const { lines, add, remove, clear, itemCount, totalFor } = useCart();
@@ -37,7 +54,8 @@ export function CheckoutDrawer({ open, onClose, shop, products }: Props) {
     () =>
       lines
         .map((l) => {
-          const product = products.find((p) => p.id === l.productId);
+          const targetId = normalizeId(l.productId);
+          const product = products.find((p) => normalizeId(p.id) === targetId);
           if (!product) return null;
           return { product, quantity: l.quantity };
         })

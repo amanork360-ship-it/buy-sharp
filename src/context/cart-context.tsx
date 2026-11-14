@@ -27,6 +27,34 @@ function storageKey(slug: string) {
   return `tosharp_cart_${slug}`;
 }
 
+// Maps legacy demo string IDs to standard database UUIDs
+const LEGACY_ID_MAP: Record<string, string> = {
+  prod_jollof: "b0000000-0000-0000-0000-000000000001",
+  prod_waakye: "b0000000-0000-0000-0000-000000000002",
+  prod_fried_rice: "b0000000-0000-0000-0000-000000000003",
+  prod_banku: "b0000000-0000-0000-0000-000000000004",
+  prod_asaana: "b0000000-0000-0000-0000-000000000005",
+  prod_sobolo: "b0000000-0000-0000-0000-000000000006",
+  prod_malt: "b0000000-0000-0000-0000-000000000007",
+  prod_kelewele: "b0000000-0000-0000-0000-000000000008",
+  prod_chicken_wings: "b0000000-0000-0000-0000-000000000009",
+  prod_shito: "b0000000-0000-0000-0000-000000000010",
+};
+
+function normalizeId(id: string): string {
+  return LEGACY_ID_MAP[id] ?? id;
+}
+
+function resolveProductPrice(product: Product): number {
+  const raw =
+    (product as unknown as Record<string, unknown>).price_ghs ??
+    product.priceGhs ??
+    (product as unknown as Record<string, unknown>).price ??
+    0;
+  const num = typeof raw === "number" ? raw : parseFloat(String(raw));
+  return Number.isFinite(num) ? num : 0;
+}
+
 export function CartProvider({
   shopSlug,
   children,
@@ -40,7 +68,15 @@ export function CartProvider({
   useEffect(() => {
     try {
       const raw = localStorage.getItem(storageKey(shopSlug));
-      if (raw) setLines(JSON.parse(raw) as CartLine[]);
+      if (raw) {
+        const parsed = JSON.parse(raw) as CartLine[];
+        // Auto-migrate any legacy items stored in localStorage to normalized UUIDs
+        const migrated = parsed.map((l) => ({
+          ...l,
+          productId: normalizeId(l.productId),
+        }));
+        setLines(migrated);
+      }
     } catch {
       /* ignore */
     }
@@ -52,38 +88,57 @@ export function CartProvider({
     localStorage.setItem(storageKey(shopSlug), JSON.stringify(lines));
   }, [lines, ready, shopSlug]);
 
-  const add = useCallback((productId: string) => {
+  const add = useCallback((rawId: string) => {
+    const productId = normalizeId(rawId);
     setLines((prev) => {
-      const existing = prev.find((l) => l.productId === productId);
+      const existing = prev.find(
+        (l) => normalizeId(l.productId) === productId,
+      );
       if (existing) {
         return prev.map((l) =>
-          l.productId === productId ? { ...l, quantity: l.quantity + 1 } : l,
+          normalizeId(l.productId) === productId
+            ? { ...l, quantity: l.quantity + 1 }
+            : l,
         );
       }
       return [...prev, { productId, quantity: 1 }];
     });
   }, []);
 
-  const remove = useCallback((productId: string) => {
+  const remove = useCallback((rawId: string) => {
+    const productId = normalizeId(rawId);
     setLines((prev) => {
-      const existing = prev.find((l) => l.productId === productId);
+      const existing = prev.find(
+        (l) => normalizeId(l.productId) === productId,
+      );
       if (!existing) return prev;
       if (existing.quantity <= 1) {
-        return prev.filter((l) => l.productId !== productId);
+        return prev.filter(
+          (l) => normalizeId(l.productId) !== productId,
+        );
       }
       return prev.map((l) =>
-        l.productId === productId ? { ...l, quantity: l.quantity - 1 } : l,
+        normalizeId(l.productId) === productId
+          ? { ...l, quantity: l.quantity - 1 }
+          : l,
       );
     });
   }, []);
 
-  const setQty = useCallback((productId: string, quantity: number) => {
+  const setQty = useCallback((rawId: string, quantity: number) => {
+    const productId = normalizeId(rawId);
     setLines((prev) => {
-      if (quantity <= 0) return prev.filter((l) => l.productId !== productId);
-      const existing = prev.find((l) => l.productId === productId);
+      if (quantity <= 0) {
+        return prev.filter(
+          (l) => normalizeId(l.productId) !== productId,
+        );
+      }
+      const existing = prev.find(
+        (l) => normalizeId(l.productId) === productId,
+      );
       if (!existing) return [...prev, { productId, quantity }];
       return prev.map((l) =>
-        l.productId === productId ? { ...l, quantity } : l,
+        normalizeId(l.productId) === productId ? { ...l, quantity } : l,
       );
     });
   }, []);
@@ -91,21 +146,27 @@ export function CartProvider({
   const clear = useCallback(() => setLines([]), []);
 
   const qtyOf = useCallback(
-    (productId: string) =>
-      lines.find((l) => l.productId === productId)?.quantity ?? 0,
+    (rawId: string) => {
+      const targetId = normalizeId(rawId);
+      const line = lines.find((l) => normalizeId(l.productId) === targetId);
+      return line?.quantity ?? 0;
+    },
     [lines],
   );
 
   const itemCount = useMemo(
-    () => lines.reduce((sum, l) => sum + l.quantity, 0),
+    () => lines.reduce((sum, l) => sum + (l.quantity || 0), 0),
     [lines],
   );
 
   const totalFor = useCallback(
     (products: Product[]) =>
       lines.reduce((sum, l) => {
-        const p = products.find((x) => x.id === l.productId);
-        return sum + (p ? p.priceGhs * l.quantity : 0);
+        const targetId = normalizeId(l.productId);
+        const p = products.find((x) => normalizeId(x.id) === targetId);
+        if (!p) return sum;
+        const unitPrice = resolveProductPrice(p);
+        return sum + unitPrice * (l.quantity || 0);
       }, 0),
     [lines],
   );
