@@ -45,21 +45,25 @@ export async function getShopBySlug(slug: string): Promise<Shop | null> {
         .limit(1);
 
       if (error) {
-        handleFallbackError("getShopBySlug", error);
+        console.warn("getShopBySlug error:", error);
       } else if (data && data[0]) {
-        const row = data[0] as Record<string, string>;
+        const row = data[0] as Record<string, unknown>;
         return {
-          id: row.id,
-          ownerId: row.owner_id ?? null,
-          name: row.name,
-          slug: row.slug,
-          logoUrl: row.logo_url,
-          whatsappPhone: row.whatsapp_phone,
-          tagline: row.tagline,
+          id: String(row.id),
+          ownerId: (row.owner_id as string) ?? null,
+          name: String(row.name),
+          slug: String(row.slug),
+          logoUrl: String(row.logo_url ?? "/shop-logo.svg"),
+          whatsappPhone: String(row.whatsapp_phone ?? "0244123456"),
+          tagline: (row.tagline as string) ?? "Fresh Ghanaian meals, made with love",
+          coverUrl: (row.cover_url as string) ?? undefined,
+          description: (row.description as string) ?? undefined,
+          deliveryFeeGhs: row.delivery_fee_ghs ? Number(row.delivery_fee_ghs) : 0,
+          isOpen: row.is_open !== false,
         };
       }
     } catch (err) {
-      handleFallbackError("getShopBySlug", err);
+      console.warn("getShopBySlug exception:", err);
     }
   }
 
@@ -81,7 +85,7 @@ export async function listProducts(shopId: string): Promise<Product[]> {
         .limit(100);
 
       if (error) {
-        handleFallbackError("listProducts", error);
+        console.warn("listProducts error:", error);
       } else if (data && data.length > 0) {
         return (data as Record<string, unknown>[]).map((row) => ({
           id: String(row.id),
@@ -95,7 +99,7 @@ export async function listProducts(shopId: string): Promise<Product[]> {
         }));
       }
     } catch (err) {
-      handleFallbackError("listProducts", err);
+      console.warn("listProducts exception:", err);
     }
   }
 
@@ -270,7 +274,6 @@ export async function listOrders(shopId: string): Promise<Order[]> {
           "id, shop_id, order_number, customer_name, customer_phone, fulfillment, landmark, status, payment_status, payment_method, total_ghs, items, created_at",
         )
         .eq("shop_id", shopId)
-        .eq("payment_status", "paid")
         .order("created_at", { ascending: false });
 
       if (error) {
@@ -349,4 +352,112 @@ export async function updateOrderStatus(
   orders[idx] = { ...orders[idx], status };
   saveOrders(orders);
   return orders[idx];
+}
+
+
+export async function getDashboardStats(shopId: string): Promise<{
+  salesTodayGhs: number;
+  ordersToday: number;
+  pendingOrders: number;
+  totalCustomers: number;
+}> {
+  if (isInsforgeConfigured()) {
+    try {
+      const insforge = getInsforgeClient()!;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      const { data: todayOrders } = await insforge.database
+        .from("orders")
+        .select("total_ghs, payment_status, status, customer_phone")
+        .eq("shop_id", shopId)
+        .gte("created_at", today.toISOString());
+
+      const rows = (todayOrders ?? []) as Record<string, unknown>[];
+      const paid = rows.filter((r) => r.payment_status === "paid");
+      const salesTodayGhs = paid.reduce((sum, r) => sum + Number(r.total_ghs), 0);
+      const ordersToday = paid.length;
+      const pendingOrders = rows.filter(
+        (r) => r.payment_status === "paid" && r.status !== "completed" && r.status !== "cancelled"
+      ).length;
+
+      // Count distinct customers all-time
+      const { data: allOrders } = await insforge.database
+        .from("orders")
+        .select("customer_phone")
+        .eq("shop_id", shopId)
+        .eq("payment_status", "paid");
+
+      const phones = new Set((allOrders ?? []).map((r: Record<string, unknown>) => r.customer_phone));
+      return { salesTodayGhs, ordersToday, pendingOrders, totalCustomers: phones.size };
+    } catch {
+      // fall through
+    }
+  }
+  return { salesTodayGhs: 0, ordersToday: 0, pendingOrders: 0, totalCustomers: 0 };
+}
+
+export async function listCustomers(shopId: string): Promise<Array<{
+  phone: string;
+  name: string;
+  orderCount: number;
+  totalSpentGhs: number;
+  lastOrderAt: string;
+}>> {
+  if (isInsforgeConfigured()) {
+    try {
+      const insforge = getInsforgeClient()!;
+      const { data } = await insforge.database
+        .from("orders")
+        .select("customer_name, customer_phone, total_ghs, created_at")
+        .eq("shop_id", shopId)
+        .eq("payment_status", "paid")
+        .order("created_at", { ascending: false });
+
+      const map = new Map<string, { name: string; count: number; spent: number; last: string }>();
+      for (const row of (data ?? []) as Record<string, unknown>[]) {
+        const phone = String(row.customer_phone);
+        const existing = map.get(phone);
+        if (existing) {
+          existing.count++;
+          existing.spent += Number(row.total_ghs);
+        } else {
+          map.set(phone, {
+            name: String(row.customer_name),
+            count: 1,
+            spent: Number(row.total_ghs),
+            last: String(row.created_at),
+          });
+        }
+      }
+      return Array.from(map.entries()).map(([phone, v]) => ({
+        phone,
+        name: v.name,
+        orderCount: v.count,
+        totalSpentGhs: v.spent,
+        lastOrderAt: v.last,
+      }));
+    } catch {
+      // fall through
+    }
+  }
+  return [];
+}
+
+export async function updateShopSettings(
+  shopId: string,
+  updates: Partial<{ name: string; tagline: string; description: string; coverUrl: string; logoUrl: string; whatsappPhone: string; deliveryFeeGhs: number; isOpen: boolean }>
+): Promise<void> {
+  if (!isInsforgeConfigured()) return;
+  const insforge = getInsforgeClient()!;
+  const dbUpdates: Record<string, unknown> = {};
+  if (updates.name !== undefined) dbUpdates.name = updates.name;
+  if (updates.tagline !== undefined) dbUpdates.tagline = updates.tagline;
+  if (updates.description !== undefined) dbUpdates.description = updates.description;
+  if (updates.coverUrl !== undefined) dbUpdates.cover_url = updates.coverUrl;
+  if (updates.logoUrl !== undefined) dbUpdates.logo_url = updates.logoUrl;
+  if (updates.whatsappPhone !== undefined) dbUpdates.whatsapp_phone = updates.whatsappPhone;
+  if (updates.deliveryFeeGhs !== undefined) dbUpdates.delivery_fee_ghs = updates.deliveryFeeGhs;
+  if (updates.isOpen !== undefined) dbUpdates.is_open = updates.isOpen;
+  await insforge.database.from("shops").update(dbUpdates).eq("id", shopId);
 }

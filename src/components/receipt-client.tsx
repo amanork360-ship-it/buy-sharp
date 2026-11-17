@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CheckCircle2, MessageCircle, Share2 } from "lucide-react";
+import { Check, CheckCircle2, Download, MessageCircle, Share2 } from "lucide-react";
 import { getOrder, getShopBySlug } from "@/lib/data/repository";
 import { seedShop } from "@/lib/data/seed";
 import {
@@ -53,10 +53,10 @@ export function ReceiptClient({ orderId }: { orderId: string }) {
       <div className="flex min-h-dvh flex-col items-center justify-center gap-3 px-6 text-center">
         <p className="font-display text-xl font-semibold">Receipt not found</p>
         <p className="text-sm text-muted">
-          This receipt lives in this browser&apos;s demo data.
+          This receipt is not available.
         </p>
         <Link href="/shop/amas-kitchen" className="text-sm font-semibold text-primary">
-          Order again
+          Return to shop
         </Link>
       </div>
     );
@@ -69,100 +69,124 @@ export function ReceiptClient({ orderId }: { orderId: string }) {
     window.open(waMeUrl(order!.customerPhone, text), "_blank");
   }
 
-  async function shareNative() {
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: `${shop.name} Receipt`,
-          text: `Payment confirmed — Order ${formatOrderNumber(order!.orderNumber)}`,
-          url: receiptUrl,
-        });
-        return;
-      } catch {
-        /* fall through */
-      }
-    }
-    await navigator.clipboard.writeText(receiptUrl);
+  function handlePrint() {
+    window.print();
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col bg-background px-4 py-8">
-      <div className="animate-fade-in rounded-3xl bg-card p-6 shadow-sm ring-1 ring-border">
+    <div className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center bg-background px-4 py-8">
+      {/* ── Receipt Card Styled exact from Mockup ── */}
+      <div className="animate-fade-in rounded-3xl border border-border bg-card p-6 shadow-xl ring-1 ring-black/5">
         <div className="flex flex-col items-center text-center">
-          <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-primary">
-            <CheckCircle2 className="h-10 w-10" strokeWidth={2} />
+          {/* Big Green Circle Checkmark */}
+          <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/20">
+            <Check className="h-9 w-9 stroke-[3]" />
           </div>
-          <p className="text-sm font-semibold uppercase tracking-wide text-primary">
-            Payment Confirmed
-          </p>
-          <h1 className="mt-1 font-display text-2xl font-semibold text-foreground">
-            Order {formatOrderNumber(order.orderNumber)}
+
+          <h1 className="font-display text-xl font-black tracking-tight text-foreground">
+            Payment Successful!
           </h1>
-          <p className="mt-1 text-sm text-muted">{shop.name}</p>
+          <p className="mt-0.5 text-xs font-medium text-muted">
+            Your order has been confirmed
+          </p>
+
+          {/* Shop Name & Order Number */}
+          <div className="mt-5 border-t border-dashed border-border/80 pt-4 w-full">
+            <p className="text-xs font-bold uppercase tracking-widest text-muted">
+              {shop.name}
+            </p>
+            <p className="mt-0.5 font-mono text-3xl font-black text-foreground">
+              #{formatOrderNumber(order.orderNumber)}
+            </p>
+            <p className="text-[10px] font-bold uppercase tracking-widest text-muted">
+              ORDER RECEIPT
+            </p>
+          </div>
         </div>
 
-        <div className="my-6 border-t border-dashed border-border" />
+        {/* Customer Info Key-Value Table */}
+        <div className="mt-5 space-y-2 text-xs">
+          <div className="flex justify-between border-b border-border/50 pb-1.5">
+            <span className="text-muted">Customer:</span>
+            <span className="font-bold text-foreground">{order.customerName}</span>
+          </div>
+          <div className="flex justify-between border-b border-border/50 pb-1.5">
+            <span className="text-muted">Phone:</span>
+            <span className="font-mono font-bold text-foreground">{order.customerPhone}</span>
+          </div>
+        </div>
 
-        <ul className="space-y-2">
+        {/* Items List */}
+        <div className="mt-4 space-y-2 border-b border-dashed border-border/80 pb-3 text-xs">
           {order.items.map((item) => (
-            <li
-              key={`${item.productId}-${item.name}`}
-              className="flex items-start justify-between gap-3 text-sm"
-            >
-              <span className="text-foreground">
-                {item.quantity}x {item.name}
+            <div key={item.productId} className="flex justify-between">
+              <span className="font-medium text-foreground">
+                {item.quantity} × {item.name}
               </span>
-              <span className="shrink-0 font-medium">
+              <span className="font-bold text-foreground">
                 {formatGhs(item.unitPriceGhs * item.quantity)}
               </span>
-            </li>
+            </div>
           ))}
-        </ul>
+        </div>
 
-        <div className="my-6 border-t border-dashed border-border" />
-
-        <div className="flex items-center justify-between">
-          <span className="text-sm text-muted">Total Paid</span>
-          <span className="text-xl font-bold text-foreground">
+        {/* Total Highlight */}
+        <div className="mt-4 flex items-baseline justify-between">
+          <span className="text-sm font-bold text-foreground">Total Paid:</span>
+          <span className="font-display text-xl font-black text-primary">
             {formatGhs(order.totalGhs)}
           </span>
         </div>
 
-        <div className="mt-4 inline-flex rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-primary-dark">
-          Paid via {paymentMethodLabel(order.paymentMethod)}
+        {/* Payment & Delivery Badges */}
+        <div className="mt-4 space-y-1.5 rounded-2xl bg-slate-50 p-3 text-[11px]">
+          <div className="flex items-center justify-between">
+            <span className="text-muted">Payment:</span>
+            <div className="flex items-center gap-1.5 font-bold text-foreground">
+              <span>{paymentMethodLabel(order.paymentMethod)}</span>
+              <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-bold text-emerald-800">
+                Verified
+              </span>
+            </div>
+          </div>
+          <div className="flex items-start justify-between gap-2 pt-1 text-[11px]">
+            <span className="text-muted">Fulfillment:</span>
+            <span className="text-right font-medium text-foreground">
+              {order.fulfillment === "delivery" ? `Delivery: ${order.landmark}` : "Pickup"}
+            </span>
+          </div>
         </div>
 
-        <p className="mt-4 text-sm text-muted">
-          {order.customerName}
-          {order.fulfillment === "delivery"
-            ? ` · ${order.landmark}`
-            : " · Pickup"}
-        </p>
-      </div>
+        {/* Action Buttons */}
+        <div className="mt-6 space-y-2">
+          {/* WhatsApp Action Button */}
+          <button
+            type="button"
+            onClick={shareWhatsApp}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#128C7E] py-3 text-sm font-bold text-white shadow-md transition hover:bg-[#075E54]"
+          >
+            <MessageCircle className="h-4 w-4" />
+            Share on WhatsApp
+          </button>
 
-      <div className="mt-4 space-y-2">
-        <button
-          type="button"
-          onClick={shareWhatsApp}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#25D366] py-3.5 text-sm font-bold text-white"
-        >
-          <MessageCircle className="h-5 w-5" />
-          Share on WhatsApp
-        </button>
-        <button
-          type="button"
-          onClick={() => void shareNative()}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card py-3 text-sm font-semibold text-foreground"
-        >
-          <Share2 className="h-4 w-4" />
-          Share receipt link
-        </button>
-        <Link
-          href={`/shop/${shop.slug}`}
-          className="block pt-2 text-center text-sm font-semibold text-primary"
-        >
-          Back to shop
-        </Link>
+          {/* Secondary Action Buttons */}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-border bg-white py-2 text-xs font-bold text-foreground transition hover:bg-slate-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Download PDF
+            </button>
+            <Link
+              href={`/shop/${shop.slug}`}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-border bg-white py-2 text-xs font-bold text-foreground transition hover:bg-slate-50"
+            >
+              View Shop
+            </Link>
+          </div>
+        </div>
       </div>
     </div>
   );
