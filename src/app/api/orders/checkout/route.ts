@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
-import { getInsforgeClient, isInsforgeConfigured } from "@/lib/insforge";
+import { isInsforgeConfigured } from "@/lib/insforge";
+import { getInsforgeAdminClient } from "@/lib/insforge-server";
 import { seedProducts } from "@/lib/data/seed";
 import { appBaseUrl } from "@/lib/paystack-client";
 import type { FulfillmentType, Order, OrderItem } from "@/lib/types";
 
 /** Get the next order number for a shop from the DB (MAX + 1) or fallback to 1. */
 async function nextDbOrderNumber(
-  insforge: ReturnType<typeof getInsforgeClient>,
+  insforge: ReturnType<typeof getInsforgeAdminClient>,
   shopId: string,
 ): Promise<number> {
   try {
@@ -73,7 +74,7 @@ export async function POST(req: Request) {
       shopId: string;
     }[] = [];
 
-    const insforge = getInsforgeClient();
+    const insforge = getInsforgeAdminClient();
     if (isInsforgeConfigured() && insforge) {
       const productIds = items.map((i) => i.productId);
       const { data, error } = await insforge.database
@@ -228,7 +229,8 @@ export async function POST(req: Request) {
     }
 
     // Real Paystack Checkout
-    const paystackSecret = process.env.PAYSTACK_SECRET_KEY;
+    const { getServerSecret } = await import("@/lib/server-env");
+    const paystackSecret = getServerSecret("PAYSTACK_SECRET_KEY");
     if (!paystackSecret) {
       return NextResponse.json(
         { error: "Paystack secret key is not configured on the server." },
@@ -238,7 +240,7 @@ export async function POST(req: Request) {
 
     const cleanPhone = customerPhone.replace(/\D/g, "");
     const email = `${cleanPhone || "customer"}@customer.tosharp.app`;
-    const callbackUrl = `${appBaseUrl()}/api/paystack/verify?reference=${reference}`;
+    const callbackUrl = `${appBaseUrl()}/api/paystack/verify`;
 
     const paystackRes = await fetch(
       "https://api.paystack.co/transaction/initialize",

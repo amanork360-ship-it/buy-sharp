@@ -12,7 +12,10 @@ export function ProductCard({ product }: { product: Product }) {
 
   return (
     <article className="flex flex-col overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border">
-      <div className="relative aspect-[4/3] bg-slate-100">
+      <div
+        className="relative aspect-[4/3] w-full overflow-hidden bg-slate-100"
+        style={{ position: "relative", width: "100%", aspectRatio: "4/3", overflow: "hidden" }}
+      >
         <Image
           src={product.imageUrl}
           alt={product.name}

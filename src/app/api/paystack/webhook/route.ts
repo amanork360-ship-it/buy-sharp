@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
-import { getInsforgeClient, isInsforgeConfigured } from "@/lib/insforge";
+import { isInsforgeConfigured } from "@/lib/insforge";
+import { getInsforgeAdminClient } from "@/lib/insforge-server";
 
 export async function POST(req: Request) {
   try {
-    const secret = process.env.PAYSTACK_SECRET_KEY;
+    const { getServerSecret } = await import("@/lib/server-env");
+    const secret = getServerSecret("PAYSTACK_SECRET_KEY");
     if (!secret) {
       console.error("Paystack webhook received but PAYSTACK_SECRET_KEY is unset");
       return NextResponse.json(
@@ -57,7 +59,7 @@ export async function POST(req: Request) {
       }
 
       if (isInsforgeConfigured()) {
-        const insforge = getInsforgeClient()!;
+        const insforge = getInsforgeAdminClient()!;
 
         // 1. Fetch matching payment record
         const { data: payments, error: findError } = await insforge.database

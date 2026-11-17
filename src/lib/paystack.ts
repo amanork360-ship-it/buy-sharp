@@ -25,7 +25,8 @@ export interface InitializePayload {
 }
 
 export async function initializeTransaction(payload: InitializePayload) {
-  const secret = process.env.PAYSTACK_SECRET_KEY;
+  const { getServerSecret } = await import("@/lib/server-env");
+  const secret = getServerSecret("PAYSTACK_SECRET_KEY");
   if (!secret) {
     throw new Error("PAYSTACK_SECRET_KEY is not configured");
   }
@@ -61,7 +62,8 @@ export async function initializeTransaction(payload: InitializePayload) {
 }
 
 export async function verifyTransaction(reference: string) {
-  const secret = process.env.PAYSTACK_SECRET_KEY;
+  const { getServerSecret } = await import("@/lib/server-env");
+  const secret = getServerSecret("PAYSTACK_SECRET_KEY");
   if (!secret) {
     throw new Error("PAYSTACK_SECRET_KEY is not configured");
   }
