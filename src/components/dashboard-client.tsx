@@ -16,6 +16,7 @@ import {
   Link2,
   Lock,
   LogOut,
+  Menu,
   MessageCircle,
   MoreHorizontal,
   Package,
@@ -56,6 +57,8 @@ type Tab = "overview" | "orders" | "products" | "customers" | "reports" | "setti
 export function DashboardClient() {
   const { toast } = useToast();
   const [tab, setTab] = useState<Tab>("overview");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [shop, setShop] = useState<Shop>(seedShop);
   const [orders, setOrders] = useState<Order[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -318,17 +321,25 @@ export function DashboardClient() {
 
   return (
     <div className="flex h-screen w-full overflow-hidden bg-background font-sans text-foreground">
-      {/* ── Left Sidebar (Desktop Fixed Sidebar) ── */}
-      <aside className="hidden h-screen w-64 shrink-0 flex-col justify-between overflow-y-auto border-r border-white/10 bg-sidebar-bg p-5 text-white lg:flex scrollbar-none">
+      {/* ── Desktop Left Sidebar (Collapsible) ── */}
+      <aside
+        className={`hidden h-screen shrink-0 flex-col justify-between overflow-y-auto border-r border-white/10 bg-sidebar-bg text-white transition-all duration-300 lg:flex scrollbar-none ${
+          sidebarCollapsed ? "w-20 p-3" : "w-64 p-5"
+        }`}
+      >
         <div className="space-y-6">
-          {/* Brand header */}
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 font-bold text-white ring-1 ring-white/20">
-              <ShoppingBag className="h-5 w-5 text-emerald-400" />
-            </div>
-            <div>
-              <p className="font-display text-lg font-bold tracking-tight text-white">TɔSharp</p>
-              <p className="text-[11px] font-medium text-emerald-300">Buy Sharp. Eat Happy.</p>
+          {/* Brand header with Toggle Button */}
+          <div className="flex items-center justify-between">
+            <div className={`flex items-center gap-3 ${sidebarCollapsed ? "justify-center w-full" : ""}`}>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 font-bold text-white ring-1 ring-white/20">
+                <ShoppingBag className="h-5 w-5 text-emerald-400" />
+              </div>
+              {!sidebarCollapsed && (
+                <div className="overflow-hidden">
+                  <p className="font-display text-lg font-bold tracking-tight text-white">TɔSharp</p>
+                  <p className="text-[11px] font-medium text-emerald-300">Buy Sharp. Eat Happy.</p>
+                </div>
+              )}
             </div>
           </div>
 
@@ -336,24 +347,35 @@ export function DashboardClient() {
           <nav className="space-y-1">
             <button
               onClick={() => setTab("overview")}
-              className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+              title="Overview"
+              className={`flex w-full items-center gap-3 rounded-xl py-2.5 text-sm font-semibold transition ${
+                sidebarCollapsed ? "justify-center px-0" : "px-3.5"
+              } ${
                 tab === "overview" ? "bg-sidebar-active text-white shadow-inner" : "text-emerald-100/70 hover:bg-white/5 hover:text-white"
               }`}
             >
-              <LayoutDashboard className="h-4 w-4" />
-              Overview
+              <LayoutDashboard className="h-5 w-5 shrink-0" />
+              {!sidebarCollapsed && <span>Overview</span>}
             </button>
             <button
               onClick={() => setTab("orders")}
-              className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+              title="Orders"
+              className={`flex w-full items-center rounded-xl py-2.5 text-sm font-semibold transition ${
+                sidebarCollapsed ? "justify-center px-0" : "justify-between px-3.5"
+              } ${
                 tab === "orders" ? "bg-sidebar-active text-white shadow-inner" : "text-emerald-100/70 hover:bg-white/5 hover:text-white"
               }`}
             >
-              <div className="flex items-center gap-3">
-                <Package className="h-4 w-4" />
-                Orders
+              <div className={`flex items-center gap-3 ${sidebarCollapsed ? "relative" : ""}`}>
+                <Package className="h-5 w-5 shrink-0" />
+                {!sidebarCollapsed && <span>Orders</span>}
+                {sidebarCollapsed && stats.pendingOrders > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-600 text-[9px] font-bold text-white">
+                    {stats.pendingOrders}
+                  </span>
+                )}
               </div>
-              {stats.pendingOrders > 0 && (
+              {!sidebarCollapsed && stats.pendingOrders > 0 && (
                 <span className="flex h-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold text-white">
                   {stats.pendingOrders}
                 </span>
@@ -361,89 +383,204 @@ export function DashboardClient() {
             </button>
             <button
               onClick={() => setTab("products")}
-              className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+              title="Products"
+              className={`flex w-full items-center gap-3 rounded-xl py-2.5 text-sm font-semibold transition ${
+                sidebarCollapsed ? "justify-center px-0" : "px-3.5"
+              } ${
                 tab === "products" ? "bg-sidebar-active text-white shadow-inner" : "text-emerald-100/70 hover:bg-white/5 hover:text-white"
               }`}
             >
-              <Box className="h-4 w-4" />
-              Products
+              <Box className="h-5 w-5 shrink-0" />
+              {!sidebarCollapsed && <span>Products</span>}
             </button>
             <button
               onClick={() => setTab("customers")}
-              className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+              title="Customers"
+              className={`flex w-full items-center gap-3 rounded-xl py-2.5 text-sm font-semibold transition ${
+                sidebarCollapsed ? "justify-center px-0" : "px-3.5"
+              } ${
                 tab === "customers" ? "bg-sidebar-active text-white shadow-inner" : "text-emerald-100/70 hover:bg-white/5 hover:text-white"
               }`}
             >
-              <Users className="h-4 w-4" />
-              Customers
+              <Users className="h-5 w-5 shrink-0" />
+              {!sidebarCollapsed && <span>Customers</span>}
             </button>
             <button
               onClick={() => setTab("reports")}
-              className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+              title="Reports"
+              className={`flex w-full items-center gap-3 rounded-xl py-2.5 text-sm font-semibold transition ${
+                sidebarCollapsed ? "justify-center px-0" : "px-3.5"
+              } ${
                 tab === "reports" ? "bg-sidebar-active text-white shadow-inner" : "text-emerald-100/70 hover:bg-white/5 hover:text-white"
               }`}
             >
-              <TrendingUp className="h-4 w-4" />
-              Reports
+              <TrendingUp className="h-5 w-5 shrink-0" />
+              {!sidebarCollapsed && <span>Reports</span>}
             </button>
             <button
               onClick={() => setTab("settings")}
-              className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+              title="Settings"
+              className={`flex w-full items-center gap-3 rounded-xl py-2.5 text-sm font-semibold transition ${
+                sidebarCollapsed ? "justify-center px-0" : "px-3.5"
+              } ${
                 tab === "settings" ? "bg-sidebar-active text-white shadow-inner" : "text-emerald-100/70 hover:bg-white/5 hover:text-white"
               }`}
             >
-              <MoreHorizontal className="h-4 w-4" />
-              Settings
+              <MoreHorizontal className="h-5 w-5 shrink-0" />
+              {!sidebarCollapsed && <span>Settings</span>}
             </button>
           </nav>
         </div>
 
         {/* Sidebar Footer */}
         <div className="space-y-4">
-          <div className="rounded-2xl bg-gradient-to-br from-amber-500/20 to-emerald-500/20 p-3.5 ring-1 ring-white/10">
-            <div className="flex items-center gap-2 text-amber-300">
-              <Flame className="h-4 w-4" />
-              <p className="text-xs font-bold uppercase tracking-wider">Upgrade to Pro</p>
+          {!sidebarCollapsed ? (
+            <div className="rounded-2xl bg-gradient-to-br from-amber-500/20 to-emerald-500/20 p-3.5 ring-1 ring-white/10">
+              <div className="flex items-center gap-2 text-amber-300">
+                <Flame className="h-4 w-4" />
+                <p className="text-xs font-bold uppercase tracking-wider">Upgrade to Pro</p>
+              </div>
+              <p className="mt-1 text-[11px] text-white/70">Custom domain, SMS alerts & multi-staff.</p>
             </div>
-            <p className="mt-1 text-[11px] text-white/70">Custom domain, SMS alerts & multi-staff.</p>
-          </div>
+          ) : (
+            <div className="flex justify-center" title="Upgrade to Pro">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/20 text-amber-300 ring-1 ring-white/10">
+                <Flame className="h-4 w-4" />
+              </div>
+            </div>
+          )}
 
-          <div className="flex items-center justify-between border-t border-white/10 pt-3">
+          <div className={`flex items-center border-t border-white/10 pt-3 ${sidebarCollapsed ? "justify-center" : "justify-between"}`}>
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-xs font-bold">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-bold">
                 {shop.name.charAt(0)}
               </div>
-              <div className="min-w-0">
-                <p className="truncate text-xs font-bold text-white">{shop.name}</p>
-                <p className="text-[10px] text-emerald-300">
-                  {currentUser ? "Verified Vendor" : "Demo Vendor"}
-                </p>
-              </div>
+              {!sidebarCollapsed && (
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold text-white">{shop.name}</p>
+                  <p className="text-[10px] text-emerald-300">
+                    {currentUser ? "Verified Vendor" : "Demo Vendor"}
+                  </p>
+                </div>
+              )}
             </div>
-            {currentUser ? (
-              <button onClick={handleSignOut} title="Sign Out" className="text-white/60 hover:text-white">
-                <LogOut className="h-4 w-4" />
-              </button>
-            ) : (
-              <button
-                onClick={() => {
-                  setAuthMode("signin");
-                  setAuthOpen(true);
-                }}
-                className="text-xs font-bold text-emerald-300 hover:text-white"
-              >
-                Sign In
-              </button>
+            {!sidebarCollapsed && (
+              currentUser ? (
+                <button onClick={handleSignOut} title="Sign Out" className="text-white/60 hover:text-white">
+                  <LogOut className="h-4 w-4" />
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    setAuthMode("signin");
+                    setAuthOpen(true);
+                  }}
+                  className="text-xs font-bold text-emerald-300 hover:text-white"
+                >
+                  Sign In
+                </button>
+              )
             )}
           </div>
         </div>
       </aside>
+
+      {/* ── Mobile Sidebar Drawer ── */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setMobileMenuOpen(false)} />
+          <div className="relative flex w-64 flex-col justify-between bg-sidebar-bg p-5 text-white shadow-2xl">
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 font-bold text-white ring-1 ring-white/20">
+                    <ShoppingBag className="h-5 w-5 text-emerald-400" />
+                  </div>
+                  <div>
+                    <p className="font-display text-lg font-bold tracking-tight text-white">TɔSharp</p>
+                    <p className="text-[11px] font-medium text-emerald-300">Buy Sharp. Eat Happy.</p>
+                  </div>
+                </div>
+                <button onClick={() => setMobileMenuOpen(false)} className="rounded-lg p-1 text-white/70 hover:bg-white/10">
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <nav className="space-y-1">
+                {[
+                  { id: "overview", label: "Overview", icon: LayoutDashboard },
+                  { id: "orders", label: "Orders", icon: Package, badge: stats.pendingOrders },
+                  { id: "products", label: "Products", icon: Box },
+                  { id: "customers", label: "Customers", icon: Users },
+                  { id: "reports", label: "Reports", icon: TrendingUp },
+                  { id: "settings", label: "Settings", icon: MoreHorizontal },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => {
+                        setTab(item.id as Tab);
+                        setMobileMenuOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+                        tab === item.id ? "bg-sidebar-active text-white" : "text-emerald-100/70 hover:bg-white/5"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Icon className="h-4 w-4" />
+                        <span>{item.label}</span>
+                      </div>
+                      {item.badge && item.badge > 0 ? (
+                        <span className="flex h-5 items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold text-white">
+                          {item.badge}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+
+            <div className="border-t border-white/10 pt-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-bold">{shop.name}</p>
+                  <p className="text-[10px] text-emerald-300">{currentUser ? "Verified" : "Demo"}</p>
+                </div>
+                {currentUser && (
+                  <button onClick={handleSignOut} className="text-white/60 hover:text-white">
+                    <LogOut className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Main Content Area ── */}
       <div className="flex h-screen min-w-0 flex-1 flex-col overflow-y-auto pb-20 lg:pb-6">
         {/* Top Navbar */}
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-border bg-card/95 px-4 backdrop-blur lg:px-8">
           <div className="flex items-center gap-3">
+            {/* Hamburger Button for Desktop & Mobile Toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                // If desktop (window wide), toggle collapsed. If mobile, open drawer.
+                if (window.innerWidth >= 1024) {
+                  setSidebarCollapsed(!sidebarCollapsed);
+                } else {
+                  setMobileMenuOpen(true);
+                }
+              }}
+              aria-label="Toggle Navigation Menu"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-background text-foreground transition hover:bg-slate-100 active:scale-95"
+            >
+              <Menu className="h-5 w-5 text-foreground" />
+            </button>
+
             <div className="relative h-10 w-10 overflow-hidden rounded-full ring-2 ring-primary/20">
               <Image src={shop.logoUrl} alt={shop.name} fill className="object-cover" sizes="40px" />
             </div>
