@@ -397,6 +397,39 @@ export async function updateOrderStatus(
   return orders[idx];
 }
 
+export async function markOrderPaid(orderId: string): Promise<boolean> {
+  try {
+    const res = await fetch("/api/orders/mark-paid", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orderId }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.success) {
+        const orders = loadOrders();
+        const idx = orders.findIndex((o) => o.id === orderId);
+        if (idx >= 0) {
+          orders[idx] = { ...orders[idx], paymentStatus: "paid", status: "preparing" };
+          saveOrders(orders);
+        }
+        return true;
+      }
+    }
+  } catch (err) {
+    console.warn("markOrderPaid fetch error, falling back locally:", err);
+  }
+
+  const orders = loadOrders();
+  const idx = orders.findIndex((o) => o.id === orderId);
+  if (idx >= 0) {
+    orders[idx] = { ...orders[idx], paymentStatus: "paid", status: "preparing" };
+    saveOrders(orders);
+    return true;
+  }
+  return false;
+}
+
 
 export async function getDashboardStats(shopId: string): Promise<{
   salesTodayGhs: number;

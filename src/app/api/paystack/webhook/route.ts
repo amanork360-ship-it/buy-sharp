@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
-import { getInsforgeClient, isInsforgeConfigured } from "@/lib/insforge";
+import { isInsforgeConfigured } from "@/lib/insforge";
+import { getInsforgeAdminClient } from "@/lib/insforge-server";
 
 export async function POST(req: Request) {
   try {
@@ -58,7 +59,7 @@ export async function POST(req: Request) {
       }
 
       if (isInsforgeConfigured()) {
-        const insforge = getInsforgeClient()!;
+        const insforge = getInsforgeAdminClient()!;
 
         // 1. Fetch matching payment record
         const { data: payments, error: findError } = await insforge.database

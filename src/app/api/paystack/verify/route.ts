@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifyTransaction } from "@/lib/paystack";
-import { getInsforgeClient, isInsforgeConfigured } from "@/lib/insforge";
+import { isInsforgeConfigured } from "@/lib/insforge";
+import { getInsforgeAdminClient } from "@/lib/insforge-server";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
     }
 
     if (isInsforgeConfigured()) {
-      const insforge = getInsforgeClient()!;
+      const insforge = getInsforgeAdminClient()!;
 
       // Lookup matching payment record
       const { data: payments } = await insforge.database

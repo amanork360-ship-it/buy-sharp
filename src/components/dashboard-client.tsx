@@ -37,6 +37,7 @@ import {
   listCustomers,
   listOrders,
   listProducts,
+  markOrderPaid,
   toggleStock,
   updateOrderStatus,
   updateShopSettings,
@@ -247,6 +248,16 @@ export function DashboardClient() {
     void updateOrderStatus(order.id, "completed");
     toast("Order marked completed");
     void refresh();
+  }
+
+  async function handleMarkPaid(order: Order) {
+    const success = await markOrderPaid(order.id);
+    if (success) {
+      toast(`Order #${formatOrderNumber(order.orderNumber)} verified as paid!`);
+    } else {
+      toast("Could not update order status");
+    }
+    await refresh();
   }
 
   function sendReceipt(order: Order) {
@@ -779,9 +790,18 @@ export function DashboardClient() {
 
                           <div className="flex items-center gap-2">
                             {order.paymentStatus !== "paid" ? (
-                              <span className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-700">
-                                Awaiting Payment
-                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <span className="rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">
+                                  Awaiting Payment
+                                </span>
+                                <button
+                                  onClick={() => handleMarkPaid(order)}
+                                  className="rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
+                                  title="Mark as paid after verifying in Paystack"
+                                >
+                                  ✓ Mark Paid
+                                </button>
+                              </div>
                             ) : order.status === "pending" || order.status === "preparing" ? (
                               <button
                                 onClick={() => handleAcceptOrder(order)}
@@ -933,9 +953,18 @@ export function DashboardClient() {
                       {/* Buttons Action bar */}
                       <div className="flex flex-wrap gap-2 pt-1">
                         {order.paymentStatus !== "paid" ? (
-                          <span className="flex flex-1 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 py-2 text-xs font-bold text-amber-700">
-                            ⏳ Awaiting Payment
-                          </span>
+                          <div className="flex flex-1 items-center gap-2">
+                            <span className="flex flex-1 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 py-2 text-xs font-bold text-amber-700">
+                              ⏳ Awaiting Payment
+                            </span>
+                            <button
+                              onClick={() => handleMarkPaid(order)}
+                              className="flex items-center justify-center rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+                              title="Manually mark this order as paid (use only after confirming payment on Paystack)"
+                            >
+                              ✓ Mark Paid
+                            </button>
+                          </div>
                         ) : order.status === "pending" || order.status === "preparing" ? (
                           <>
                             <button
