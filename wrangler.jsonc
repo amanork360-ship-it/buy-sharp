@@ -14,9 +14,7 @@
     "NEXT_PUBLIC_INSFORGE_URL": "https://z8676cm7.us-east.insforge.app",
     "NEXT_PUBLIC_INSFORGE_ANON_KEY": "anon_0b6874a893654a150c6d1cd8ffa574e4e1dd954f870df02dbdd421cb92bb3983",
     "INSFORGE_URL": "https://z8676cm7.us-east.insforge.app",
-    "INSFORGE_API_KEY": "ik_734716ee28839cf9c82f0249a6e51f42",
     "NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY": "pk_test_1ebae37efa06a9f794874e874c011c4c0af3c3ec",
-    "PAYSTACK_SECRET_KEY": "sk_test_a746463ec5c1ccfb73ed2170d1f9caa89f798dd9",
     "NEXT_PUBLIC_DEV_SIMULATE_PAYMENTS": "false",
     "NEXT_PUBLIC_APP_URL": "https://tosharp.amanork360.workers.dev"
   }

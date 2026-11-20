@@ -11,38 +11,34 @@ import {
 import type { CartLine, Product } from "@/lib/types";
 
 type CartContextValue = {
+  // Core state
   lines: CartLine[];
+  cartItems: CartLine[]; // alias for lines
+
+  // Mutators (both naming conventions)
   add: (productId: string) => void;
+  addItem: (productId: string) => void;
   remove: (productId: string) => void;
+  removeItem: (productId: string) => void;
   setQty: (productId: string, quantity: number) => void;
   clear: () => void;
+  clearCart: () => void;
+
+  // Queries
   qtyOf: (productId: string) => number;
+  getQuantity: (productId: string) => number;
+
+  // Computed totals
   itemCount: number;
+  cartCount: number;
   totalFor: (products: Product[]) => number;
+  cartTotal: (products: Product[]) => number;
 };
 
 const CartContext = createContext<CartContextValue | null>(null);
 
 function storageKey(slug: string) {
   return `tosharp_cart_${slug}`;
-}
-
-// Maps legacy demo string IDs to standard database UUIDs
-const LEGACY_ID_MAP: Record<string, string> = {
-  prod_jollof: "b0000000-0000-0000-0000-000000000001",
-  prod_waakye: "b0000000-0000-0000-0000-000000000002",
-  prod_fried_rice: "b0000000-0000-0000-0000-000000000003",
-  prod_banku: "b0000000-0000-0000-0000-000000000004",
-  prod_asaana: "b0000000-0000-0000-0000-000000000005",
-  prod_sobolo: "b0000000-0000-0000-0000-000000000006",
-  prod_malt: "b0000000-0000-0000-0000-000000000007",
-  prod_kelewele: "b0000000-0000-0000-0000-000000000008",
-  prod_chicken_wings: "b0000000-0000-0000-0000-000000000009",
-  prod_shito: "b0000000-0000-0000-0000-000000000010",
-};
-
-function normalizeId(id: string): string {
-  return LEGACY_ID_MAP[id] ?? id;
 }
 
 function resolveProductPrice(product: Product): number {
@@ -69,13 +65,7 @@ export function CartProvider({
     try {
       const raw = localStorage.getItem(storageKey(shopSlug));
       if (raw) {
-        const parsed = JSON.parse(raw) as CartLine[];
-        // Auto-migrate any legacy items stored in localStorage to normalized UUIDs
-        const migrated = parsed.map((l) => ({
-          ...l,
-          productId: normalizeId(l.productId),
-        }));
-        setLines(migrated);
+        setLines(JSON.parse(raw) as CartLine[]);
       }
     } catch {
       /* ignore */
@@ -88,57 +78,40 @@ export function CartProvider({
     localStorage.setItem(storageKey(shopSlug), JSON.stringify(lines));
   }, [lines, ready, shopSlug]);
 
-  const add = useCallback((rawId: string) => {
-    const productId = normalizeId(rawId);
+  const add = useCallback((productId: string) => {
     setLines((prev) => {
-      const existing = prev.find(
-        (l) => normalizeId(l.productId) === productId,
-      );
+      const existing = prev.find((l) => l.productId === productId);
       if (existing) {
         return prev.map((l) =>
-          normalizeId(l.productId) === productId
-            ? { ...l, quantity: l.quantity + 1 }
-            : l,
+          l.productId === productId ? { ...l, quantity: l.quantity + 1 } : l,
         );
       }
       return [...prev, { productId, quantity: 1 }];
     });
   }, []);
 
-  const remove = useCallback((rawId: string) => {
-    const productId = normalizeId(rawId);
+  const remove = useCallback((productId: string) => {
     setLines((prev) => {
-      const existing = prev.find(
-        (l) => normalizeId(l.productId) === productId,
-      );
+      const existing = prev.find((l) => l.productId === productId);
       if (!existing) return prev;
       if (existing.quantity <= 1) {
-        return prev.filter(
-          (l) => normalizeId(l.productId) !== productId,
-        );
+        return prev.filter((l) => l.productId !== productId);
       }
       return prev.map((l) =>
-        normalizeId(l.productId) === productId
-          ? { ...l, quantity: l.quantity - 1 }
-          : l,
+        l.productId === productId ? { ...l, quantity: l.quantity - 1 } : l,
       );
     });
   }, []);
 
-  const setQty = useCallback((rawId: string, quantity: number) => {
-    const productId = normalizeId(rawId);
+  const setQty = useCallback((productId: string, quantity: number) => {
     setLines((prev) => {
       if (quantity <= 0) {
-        return prev.filter(
-          (l) => normalizeId(l.productId) !== productId,
-        );
+        return prev.filter((l) => l.productId !== productId);
       }
-      const existing = prev.find(
-        (l) => normalizeId(l.productId) === productId,
-      );
+      const existing = prev.find((l) => l.productId === productId);
       if (!existing) return [...prev, { productId, quantity }];
       return prev.map((l) =>
-        normalizeId(l.productId) === productId ? { ...l, quantity } : l,
+        l.productId === productId ? { ...l, quantity } : l,
       );
     });
   }, []);
@@ -146,9 +119,8 @@ export function CartProvider({
   const clear = useCallback(() => setLines([]), []);
 
   const qtyOf = useCallback(
-    (rawId: string) => {
-      const targetId = normalizeId(rawId);
-      const line = lines.find((l) => normalizeId(l.productId) === targetId);
+    (productId: string) => {
+      const line = lines.find((l) => l.productId === productId);
       return line?.quantity ?? 0;
     },
     [lines],
@@ -162,17 +134,31 @@ export function CartProvider({
   const totalFor = useCallback(
     (products: Product[]) =>
       lines.reduce((sum, l) => {
-        const targetId = normalizeId(l.productId);
-        const p = products.find((x) => normalizeId(x.id) === targetId);
+        const p = products.find((x) => x.id === l.productId);
         if (!p) return sum;
-        const unitPrice = resolveProductPrice(p);
-        return sum + unitPrice * (l.quantity || 0);
+        return sum + resolveProductPrice(p) * (l.quantity || 0);
       }, 0),
     [lines],
   );
 
   const value = useMemo(
-    () => ({ lines, add, remove, setQty, clear, qtyOf, itemCount, totalFor }),
+    () => ({
+      lines,
+      cartItems: lines,
+      add,
+      addItem: add,
+      remove,
+      removeItem: remove,
+      setQty,
+      clear,
+      clearCart: clear,
+      qtyOf,
+      getQuantity: qtyOf,
+      itemCount,
+      cartCount: itemCount,
+      totalFor,
+      cartTotal: totalFor,
+    }),
     [lines, add, remove, setQty, clear, qtyOf, itemCount, totalFor],
   );
 

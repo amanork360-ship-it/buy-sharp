@@ -1,6 +1,6 @@
 export type FulfillmentType = "delivery" | "pickup";
 
-export type OrderStatus = "preparing" | "completed" | "cancelled";
+export type OrderStatus = "pending" | "accepted" | "preparing" | "ready" | "completed" | "cancelled";
 
 export type PaymentStatus = "pending" | "paid" | "failed";
 
@@ -18,6 +18,10 @@ export interface Shop {
   logoUrl: string;
   whatsappPhone: string;
   tagline?: string;
+  description?: string;
+  coverUrl?: string;
+  deliveryFeeGhs?: number;
+  isOpen?: boolean;
 }
 
 export interface Product {

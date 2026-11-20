@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server";
 import { verifyTransaction } from "@/lib/paystack";
-import { isInsforgeConfigured } from "@/lib/insforge";
-import { getInsforgeAdminClient } from "@/lib/insforge-server";
+import { getInsforgeClient, isInsforgeConfigured } from "@/lib/insforge";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const rawRef = searchParams.get("reference") || searchParams.get("trxref");
-  const reference = rawRef ? rawRef.split("?")[0].trim() : null;
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://tosharp.amanork360.workers.dev";
+  const reference = searchParams.get("reference");
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
   if (!reference) {
     return NextResponse.redirect(`${appUrl}/shop/amas-kitchen?pay=missing_ref`);
@@ -21,25 +19,21 @@ export async function GET(request: Request) {
     }
 
     if (isInsforgeConfigured()) {
-      const insforge = getInsforgeAdminClient()!;
+      const insforge = getInsforgeClient()!;
 
       // Lookup matching payment record
-      const { data: payments, error: findError } = await insforge.database
+      const { data: payments } = await insforge.database
         .from("payments")
         .select("id, order_id, status")
         .eq("reference", reference)
         .limit(1);
-
-      if (findError) {
-        console.error("Paystack verify payment lookup error:", findError);
-      }
 
       if (payments && payments.length > 0) {
         const payment = payments[0] as { id: string; order_id: string; status: string };
 
         // Mark payment successful if not already
         if (payment.status !== "success") {
-          const { error: payErr } = await insforge.database
+          await insforge.database
             .from("payments")
             .update({
               status: "success",
@@ -49,11 +43,7 @@ export async function GET(request: Request) {
             })
             .eq("id", payment.id);
 
-          if (payErr) {
-            console.error("Failed to update payment status:", payErr);
-          }
-
-          const { error: ordErr } = await insforge.database
+          await insforge.database
             .from("orders")
             .update({
               payment_status: "paid",
@@ -61,10 +51,6 @@ export async function GET(request: Request) {
               status: "preparing",
             })
             .eq("id", payment.order_id);
-
-          if (ordErr) {
-            console.error("Failed to update order status:", ordErr);
-          }
         }
 
         // Direct user straight to their verified digital receipt!

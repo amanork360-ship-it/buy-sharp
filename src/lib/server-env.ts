@@ -4,9 +4,6 @@ declare global {
   interface CloudflareEnv {
     PAYSTACK_SECRET_KEY?: string;
     INSFORGE_API_KEY?: string;
-    INSFORGE_URL?: string;
-    NEXT_PUBLIC_INSFORGE_URL?: string;
-    NEXT_PUBLIC_APP_URL?: string;
   }
 }
 
