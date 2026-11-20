@@ -506,9 +506,14 @@ export function DashboardClient() {
 
       {/* ── Mobile Sidebar Drawer ── */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setMobileMenuOpen(false)} />
-          <div className="relative flex w-64 flex-col justify-between bg-sidebar-bg p-5 text-white shadow-2xl">
+        <div className="fixed inset-0 z-50 lg:hidden">
+          {/* Backdrop */}
+          <div
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          {/* Drawer panel */}
+          <div className="absolute inset-y-0 left-0 flex w-72 flex-col justify-between bg-[#143522] p-5 text-white shadow-2xl">
             <div className="space-y-6">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
@@ -543,7 +548,7 @@ export function DashboardClient() {
                         setMobileMenuOpen(false);
                       }}
                       className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
-                        tab === item.id ? "bg-sidebar-active text-white" : "text-emerald-100/70 hover:bg-white/5"
+                        tab === item.id ? "bg-[#1a4a2f] text-white" : "text-emerald-100/70 hover:bg-white/5"
                       }`}
                     >
                       <div className="flex items-center gap-3">
