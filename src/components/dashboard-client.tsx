@@ -102,28 +102,32 @@ export function DashboardClient() {
 
   const refresh = useCallback(async (silent = false) => {
     if (!silent) setRefreshing(true);
-    const s = (await getShopBySlug(DEMO_SHOP_SLUG)) ?? seedShop;
-    const [o, p, st, cust] = await Promise.all([
-      listOrders(s.id),
-      listProducts(s.id),
-      getDashboardStats(s.id),
-      listCustomers(s.id),
-    ]);
+    try {
+      const s = (await getShopBySlug(DEMO_SHOP_SLUG)) ?? seedShop;
+      const [o, p, st, cust] = await Promise.all([
+        listOrders(s.id),
+        listProducts(s.id),
+        getDashboardStats(s.id),
+        listCustomers(s.id),
+      ]);
 
-    setShop(s);
-    setOrders(o);
-    setProducts(p);
-    setStats(st);
-    setCustomers(cust);
+      setShop(s);
+      setOrders(o);
+      setProducts(p);
+      setStats(st);
+      setCustomers(cust);
 
-    setSettingsName(s.name);
-    setSettingsTagline(s.tagline ?? "");
-    setSettingsPhone(s.whatsappPhone);
-    setSettingsDelivery(String(s.deliveryFeeGhs ?? 0));
-    setSettingsOpen(s.isOpen ?? true);
-
-    setLoading(false);
-    if (!silent) setRefreshing(false);
+      setSettingsName(s.name);
+      setSettingsTagline(s.tagline ?? "");
+      setSettingsPhone(s.whatsappPhone);
+      setSettingsDelivery(String(s.deliveryFeeGhs ?? 0));
+      setSettingsOpen(s.isOpen ?? true);
+    } catch (err) {
+      console.warn("Dashboard refresh error:", err);
+    } finally {
+      setLoading(false);
+      if (!silent) setRefreshing(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -329,19 +333,34 @@ export function DashboardClient() {
       >
         <div className="space-y-6">
           {/* Brand header with Toggle Button */}
-          <div className="flex items-center justify-between">
-            <div className={`flex items-center gap-3 ${sidebarCollapsed ? "justify-center w-full" : ""}`}>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 font-bold text-white ring-1 ring-white/20">
-                <ShoppingBag className="h-5 w-5 text-emerald-400" />
-              </div>
-              {!sidebarCollapsed && (
+          <div className={`flex items-center ${sidebarCollapsed ? "justify-center" : "justify-between"}`}>
+            {!sidebarCollapsed && (
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 font-bold text-white ring-1 ring-white/20">
+                  <ShoppingBag className="h-5 w-5 text-emerald-400" />
+                </div>
                 <div className="overflow-hidden">
                   <p className="font-display text-lg font-bold tracking-tight text-white">TɔSharp</p>
                   <p className="text-[11px] font-medium text-emerald-300">Buy Sharp. Eat Happy.</p>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white transition"
+              title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            >
+              <Menu className="h-4 w-4" />
+            </button>
           </div>
+          {sidebarCollapsed && (
+            <div className="flex justify-center">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/20">
+                <ShoppingBag className="h-5 w-5 text-emerald-400" />
+              </div>
+            </div>
+          )}
 
           {/* Navigation Links */}
           <nav className="space-y-1">
@@ -754,7 +773,11 @@ export function DashboardClient() {
                           </div>
 
                           <div className="flex items-center gap-2">
-                            {order.status === "pending" || order.status === "preparing" ? (
+                            {order.paymentStatus !== "paid" ? (
+                              <span className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-700">
+                                Awaiting Payment
+                              </span>
+                            ) : order.status === "pending" || order.status === "preparing" ? (
                               <button
                                 onClick={() => handleAcceptOrder(order)}
                                 className="rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-primary-dark"
@@ -904,31 +927,57 @@ export function DashboardClient() {
 
                       {/* Buttons Action bar */}
                       <div className="flex flex-wrap gap-2 pt-1">
-                        <button
-                          onClick={() => handleAcceptOrder(order)}
-                          className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-primary py-2 text-xs font-bold text-white shadow-sm hover:bg-primary-dark"
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                          Accept & WhatsApp
-                        </button>
-                        <button
-                          onClick={() => handleReadyOrder(order)}
-                          className="flex flex-1 items-center justify-center gap-1 rounded-xl border border-primary bg-emerald-50 py-2 text-xs font-bold text-primary hover:bg-emerald-100"
-                        >
-                          Mark Ready
-                        </button>
-                        <button
-                          onClick={() => handleCompleteOrder(order)}
-                          className="flex items-center justify-center rounded-xl border border-border bg-white px-3 py-2 text-xs font-bold text-foreground hover:bg-slate-50"
-                        >
-                          Complete
-                        </button>
-                        <button
-                          onClick={() => sendReceipt(order)}
-                          className="flex items-center justify-center rounded-xl bg-[#25D366] px-3 py-2 text-xs font-bold text-white shadow-sm"
-                        >
-                          <MessageCircle className="h-3.5 w-3.5" />
-                        </button>
+                        {order.paymentStatus !== "paid" ? (
+                          <span className="flex flex-1 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 py-2 text-xs font-bold text-amber-700">
+                            ⏳ Awaiting Payment
+                          </span>
+                        ) : order.status === "pending" || order.status === "preparing" ? (
+                          <>
+                            <button
+                              onClick={() => handleAcceptOrder(order)}
+                              className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-primary py-2 text-xs font-bold text-white shadow-sm hover:bg-primary-dark"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              Accept & WhatsApp
+                            </button>
+                            <button
+                              onClick={() => handleCompleteOrder(order)}
+                              className="flex items-center justify-center rounded-xl border border-border bg-white px-3 py-2 text-xs font-bold text-foreground hover:bg-slate-50"
+                            >
+                              Complete
+                            </button>
+                          </>
+                        ) : order.status === "accepted" ? (
+                          <>
+                            <button
+                              onClick={() => handleReadyOrder(order)}
+                              className="flex flex-1 items-center justify-center gap-1 rounded-xl border border-primary bg-emerald-50 py-2 text-xs font-bold text-primary hover:bg-emerald-100"
+                            >
+                              Mark Ready
+                            </button>
+                            <button
+                              onClick={() => sendReceipt(order)}
+                              className="flex items-center justify-center rounded-xl bg-[#25D366] px-3 py-2 text-xs font-bold text-white shadow-sm"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" />
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              onClick={() => handleCompleteOrder(order)}
+                              className="flex flex-1 items-center justify-center gap-1 rounded-xl border border-border bg-white py-2 text-xs font-bold text-foreground hover:bg-slate-50"
+                            >
+                              Complete
+                            </button>
+                            <button
+                              onClick={() => sendReceipt(order)}
+                              className="flex items-center justify-center rounded-xl bg-[#25D366] px-3 py-2 text-xs font-bold text-white shadow-sm"
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </article>
                   ))}

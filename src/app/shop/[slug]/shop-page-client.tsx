@@ -14,18 +14,24 @@ export function ShopPageClient({ slug }: { slug: string }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const s = await getShopBySlug(slug);
-      if (cancelled) return;
-      if (!s) {
-        setShop(null);
-        setLoading(false);
-        return;
+      try {
+        const s = await getShopBySlug(slug);
+        if (cancelled) return;
+        if (!s) {
+          setShop(null);
+          return;
+        }
+        const p = await listProducts(s.id);
+        if (cancelled) return;
+        setShop(s);
+        setProducts(p);
+      } catch (err) {
+        console.warn("ShopPageClient load error:", err);
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
-      const p = await listProducts(s.id);
-      if (cancelled) return;
-      setShop(s);
-      setProducts(p);
-      setLoading(false);
     })();
     return () => {
       cancelled = true;

@@ -22,6 +22,43 @@ import type {
  * In production, silent fallback is disabled to prevent data loss.
  */
 
+let dbOffline = false;
+let lastOfflineCheck = 0;
+
+/**
+ * Wraps database queries with a fast timeout and a circuit-breaker.
+ * If the remote database is unreachable, it immediately falls back instead of hanging.
+ * Accepts any thenable (Postgrest builders are thenable but not full Promises).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function withDbTimeout<T>(thenable: PromiseLike<T> | Promise<T>, timeoutMs = 2500): Promise<T> {
+  if (dbOffline && Date.now() - lastOfflineCheck < 20_000) {
+    throw new Error("Database temporarily unreachable (circuit breaker active)");
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      dbOffline = true;
+      lastOfflineCheck = Date.now();
+      reject(new Error(`Database request timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+  });
+
+  try {
+    // Convert the thenable to a real Promise so Promise.race works
+    const result = await Promise.race([Promise.resolve(thenable), timeout]);
+    dbOffline = false;
+    return result;
+  } catch (err) {
+    dbOffline = true;
+    lastOfflineCheck = Date.now();
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 function handleFallbackError(operation: string, error: unknown) {
   const isProd = process.env.NODE_ENV === "production";
   const allowMockInProd = process.env.NEXT_PUBLIC_ENABLE_MOCK_STORAGE === "true";
@@ -38,11 +75,13 @@ export async function getShopBySlug(slug: string): Promise<Shop | null> {
   if (isInsforgeConfigured()) {
     try {
       const insforge = getInsforgeClient()!;
-      const { data, error } = await insforge.database
-        .from("shops")
-        .select("id, owner_id, name, slug, logo_url, whatsapp_phone, tagline")
-        .eq("slug", slug)
-        .limit(1);
+      const { data, error } = await withDbTimeout(
+        insforge.database
+          .from("shops")
+          .select("id, owner_id, name, slug, logo_url, whatsapp_phone, tagline, cover_url, description, delivery_fee_ghs, is_open")
+          .eq("slug", slug)
+          .limit(1)
+      );
 
       if (error) {
         console.warn("getShopBySlug error:", error);
@@ -75,14 +114,16 @@ export async function listProducts(shopId: string): Promise<Product[]> {
   if (isInsforgeConfigured()) {
     try {
       const insforge = getInsforgeClient()!;
-      const { data, error } = await insforge.database
-        .from("products")
-        .select(
-          "id, shop_id, name, category, description, price_ghs, image_url, in_stock",
-        )
-        .eq("shop_id", shopId)
-        .order("created_at", { ascending: true })
-        .limit(100);
+      const { data, error } = await withDbTimeout(
+        insforge.database
+          .from("products")
+          .select(
+            "id, shop_id, name, category, description, price_ghs, image_url, in_stock",
+          )
+          .eq("shop_id", shopId)
+          .order("created_at", { ascending: true })
+          .limit(100)
+      );
 
       if (error) {
         console.warn("listProducts error:", error);
@@ -268,13 +309,15 @@ export async function listOrders(shopId: string): Promise<Order[]> {
   if (isInsforgeConfigured()) {
     try {
       const insforge = getInsforgeClient()!;
-      const { data, error } = await insforge.database
-        .from("orders")
-        .select(
-          "id, shop_id, order_number, customer_name, customer_phone, fulfillment, landmark, status, payment_status, payment_method, total_ghs, items, created_at",
-        )
-        .eq("shop_id", shopId)
-        .order("created_at", { ascending: false });
+      const { data, error } = await withDbTimeout(
+        insforge.database
+          .from("orders")
+          .select(
+            "id, shop_id, order_number, customer_name, customer_phone, fulfillment, landmark, status, payment_status, payment_method, total_ghs, items, created_at",
+          )
+          .eq("shop_id", shopId)
+          .order("created_at", { ascending: false })
+      );
 
       if (error) {
         handleFallbackError("listOrders", error);
@@ -367,11 +410,13 @@ export async function getDashboardStats(shopId: string): Promise<{
       const today = new Date();
       today.setHours(0, 0, 0, 0);
 
-      const { data: todayOrders } = await insforge.database
-        .from("orders")
-        .select("total_ghs, payment_status, status, customer_phone")
-        .eq("shop_id", shopId)
-        .gte("created_at", today.toISOString());
+      const { data: todayOrders } = await withDbTimeout(
+        insforge.database
+          .from("orders")
+          .select("total_ghs, payment_status, status, customer_phone")
+          .eq("shop_id", shopId)
+          .gte("created_at", today.toISOString())
+      );
 
       const rows = (todayOrders ?? []) as Record<string, unknown>[];
       const paid = rows.filter((r) => r.payment_status === "paid");
@@ -382,11 +427,13 @@ export async function getDashboardStats(shopId: string): Promise<{
       ).length;
 
       // Count distinct customers all-time
-      const { data: allOrders } = await insforge.database
-        .from("orders")
-        .select("customer_phone")
-        .eq("shop_id", shopId)
-        .eq("payment_status", "paid");
+      const { data: allOrders } = await withDbTimeout(
+        insforge.database
+          .from("orders")
+          .select("customer_phone")
+          .eq("shop_id", shopId)
+          .eq("payment_status", "paid")
+      );
 
       const phones = new Set((allOrders ?? []).map((r: Record<string, unknown>) => r.customer_phone));
       return { salesTodayGhs, ordersToday, pendingOrders, totalCustomers: phones.size };
@@ -407,12 +454,14 @@ export async function listCustomers(shopId: string): Promise<Array<{
   if (isInsforgeConfigured()) {
     try {
       const insforge = getInsforgeClient()!;
-      const { data } = await insforge.database
-        .from("orders")
-        .select("customer_name, customer_phone, total_ghs, created_at")
-        .eq("shop_id", shopId)
-        .eq("payment_status", "paid")
-        .order("created_at", { ascending: false });
+      const { data } = await withDbTimeout(
+        insforge.database
+          .from("orders")
+          .select("customer_name, customer_phone, total_ghs, created_at")
+          .eq("shop_id", shopId)
+          .eq("payment_status", "paid")
+          .order("created_at", { ascending: false })
+      );
 
       const map = new Map<string, { name: string; count: number; spent: number; last: string }>();
       for (const row of (data ?? []) as Record<string, unknown>[]) {
