@@ -443,38 +443,67 @@ export async function getDashboardStats(shopId: string): Promise<{
       const today = new Date();
       today.setHours(0, 0, 0, 0);
 
-      const { data: todayOrders } = await withDbTimeout(
-        insforge.database
-          .from("orders")
-          .select("total_ghs, payment_status, status, customer_phone")
-          .eq("shop_id", shopId)
-          .gte("created_at", today.toISOString())
-      );
-
-      const rows = (todayOrders ?? []) as Record<string, unknown>[];
-      const paid = rows.filter((r) => r.payment_status === "paid");
-      const salesTodayGhs = paid.reduce((sum, r) => sum + Number(r.total_ghs), 0);
-      const ordersToday = paid.length;
-      const pendingOrders = rows.filter(
-        (r) => r.payment_status === "paid" && r.status !== "completed" && r.status !== "cancelled"
-      ).length;
-
-      // Count distinct customers all-time
+      // Fetch orders for this shop to compute accurate daily and pending metrics
       const { data: allOrders } = await withDbTimeout(
         insforge.database
           .from("orders")
-          .select("customer_phone")
+          .select("total_ghs, payment_status, status, customer_phone, created_at")
           .eq("shop_id", shopId)
-          .eq("payment_status", "paid")
       );
 
-      const phones = new Set((allOrders ?? []).map((r: Record<string, unknown>) => r.customer_phone));
-      return { salesTodayGhs, ordersToday, pendingOrders, totalCustomers: phones.size };
-    } catch {
-      // fall through
+      if (allOrders && allOrders.length > 0) {
+        const rows = allOrders as Record<string, unknown>[];
+        const paid = rows.filter((r) => r.payment_status === "paid");
+
+        // Today's paid sales & order count (since midnight)
+        const todayPaid = paid.filter(
+          (r) => r.created_at && new Date(String(r.created_at)).getTime() >= today.getTime()
+        );
+        const salesTodayGhs = todayPaid.reduce((sum, r) => sum + Number(r.total_ghs || 0), 0);
+        const ordersToday = todayPaid.length;
+
+        // Pending orders needing kitchen attention (ANY paid order not yet completed or cancelled, all-time)
+        const pendingOrders = paid.filter(
+          (r) => r.status !== "completed" && r.status !== "cancelled"
+        ).length;
+
+        // Unique Ghanaian customer buyers
+        const phones = new Set(paid.map((r) => String(r.customer_phone || "")).filter(Boolean));
+
+        return {
+          salesTodayGhs: Math.round(salesTodayGhs * 100) / 100,
+          ordersToday,
+          pendingOrders,
+          totalCustomers: phones.size,
+        };
+      }
+    } catch (err) {
+      console.warn("getDashboardStats database error, falling back locally:", err);
     }
   }
-  return { salesTodayGhs: 0, ordersToday: 0, pendingOrders: 0, totalCustomers: 0 };
+
+  // Resilient fallback from local storage
+  const localOrders = loadOrders().filter((o) => o.shopId === shopId || shopId === DEMO_SHOP_ID);
+  const paidLocal = localOrders.filter((o) => o.paymentStatus === "paid");
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const todayPaid = paidLocal.filter((o) => new Date(o.createdAt).getTime() >= today.getTime());
+  const salesTodayGhs = todayPaid.reduce((sum, o) => sum + Number(o.totalGhs || 0), 0);
+  const ordersToday = todayPaid.length;
+
+  const pendingOrders = paidLocal.filter(
+    (o) => o.status !== "completed" && o.status !== "cancelled"
+  ).length;
+
+  const phones = new Set(paidLocal.map((o) => o.customerPhone).filter(Boolean));
+
+  return {
+    salesTodayGhs: Math.round(salesTodayGhs * 100) / 100,
+    ordersToday,
+    pendingOrders,
+    totalCustomers: phones.size,
+  };
 }
 
 export async function listCustomers(shopId: string): Promise<Array<{
@@ -496,34 +525,64 @@ export async function listCustomers(shopId: string): Promise<Array<{
           .order("created_at", { ascending: false })
       );
 
-      const map = new Map<string, { name: string; count: number; spent: number; last: string }>();
-      for (const row of (data ?? []) as Record<string, unknown>[]) {
-        const phone = String(row.customer_phone);
-        const existing = map.get(phone);
-        if (existing) {
-          existing.count++;
-          existing.spent += Number(row.total_ghs);
-        } else {
-          map.set(phone, {
-            name: String(row.customer_name),
-            count: 1,
-            spent: Number(row.total_ghs),
-            last: String(row.created_at),
-          });
+      if (data && data.length > 0) {
+        const map = new Map<string, { name: string; count: number; spent: number; last: string }>();
+        for (const row of (data ?? []) as Record<string, unknown>[]) {
+          const phone = String(row.customer_phone);
+          const existing = map.get(phone);
+          if (existing) {
+            existing.count++;
+            existing.spent += Number(row.total_ghs);
+          } else {
+            map.set(phone, {
+              name: String(row.customer_name || "Customer"),
+              count: 1,
+              spent: Number(row.total_ghs),
+              last: String(row.created_at),
+            });
+          }
         }
+        return Array.from(map.entries()).map(([phone, v]) => ({
+          phone,
+          name: v.name,
+          orderCount: v.count,
+          totalSpentGhs: Math.round(v.spent * 100) / 100,
+          lastOrderAt: v.last,
+        }));
       }
-      return Array.from(map.entries()).map(([phone, v]) => ({
-        phone,
-        name: v.name,
-        orderCount: v.count,
-        totalSpentGhs: v.spent,
-        lastOrderAt: v.last,
-      }));
-    } catch {
-      // fall through
+    } catch (err) {
+      console.warn("listCustomers database error, falling back locally:", err);
     }
   }
-  return [];
+
+  // Resilient fallback from local storage
+  const localOrders = loadOrders().filter(
+    (o) => (o.shopId === shopId || shopId === DEMO_SHOP_ID) && o.paymentStatus === "paid"
+  );
+  const map = new Map<string, { name: string; count: number; spent: number; last: string }>();
+  for (const o of localOrders) {
+    const phone = o.customerPhone;
+    const existing = map.get(phone);
+    if (existing) {
+      existing.count++;
+      existing.spent += Number(o.totalGhs || 0);
+    } else {
+      map.set(phone, {
+        name: o.customerName || "Customer",
+        count: 1,
+        spent: Number(o.totalGhs || 0),
+        last: o.createdAt || new Date().toISOString(),
+      });
+    }
+  }
+
+  return Array.from(map.entries()).map(([phone, v]) => ({
+    phone,
+    name: v.name,
+    orderCount: v.count,
+    totalSpentGhs: Math.round(v.spent * 100) / 100,
+    lastOrderAt: v.last,
+  }));
 }
 
 export async function updateShopSettings(
