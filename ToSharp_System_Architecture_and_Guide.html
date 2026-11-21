@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>TɔSharp — System Architecture & Operational Guide</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 16mm 14mm 16mm 14mm;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #1e293b;
+      background: #ffffff;
+      line-height: 1.5;
+      font-size: 13px;
+      margin: 0;
+      padding: 0;
+    }
+    .header-banner {
+      background: linear-gradient(135deg, #143522 0%, #1a7a4a 100%);
+      color: #ffffff;
+      padding: 28px 24px;
+      border-radius: 12px;
+      margin-bottom: 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .header-left h1 {
+      margin: 0;
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+    }
+    .header-left .tagline {
+      margin: 4px 0 0 0;
+      font-size: 13px;
+      color: #a7f3d0;
+      font-weight: 500;
+    }
+    .header-badge {
+      background: rgba(255, 255, 255, 0.15);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 6px 12px;
+      border-radius: 8px;
+      text-align: right;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    h2 {
+      font-size: 17px;
+      font-weight: 700;
+      color: #0f172a;
+      border-bottom: 2px solid #e2e8f0;
+      padding-bottom: 6px;
+      margin-top: 24px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    h3 {
+      font-size: 14px;
+      font-weight: 700;
+      color: #1a7a4a;
+      margin-top: 16px;
+      margin-bottom: 8px;
+    }
+    p {
+      margin: 0 0 10px 0;
+      color: #334155;
+    }
+    .card {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 12px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .badge-green { background: #dcfce7; color: #166534; }
+    .badge-amber { background: #fef3c7; color: #92400e; }
+    .badge-blue { background: #dbeafe; color: #1e40af; }
+    .badge-purple { background: #f3e8ff; color: #6b21a8; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0 16px 0;
+      font-size: 12px;
+    }
+    th, td {
+      border: 1px solid #e2e8f0;
+      padding: 8px 10px;
+      text-align: left;
+    }
+    th {
+      background: #f1f5f9;
+      color: #0f172a;
+      font-weight: 700;
+    }
+    tr:nth-child(even) {
+      background: #f8fafc;
+    }
+    .flow-step {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    .step-number {
+      background: #1a7a4a;
+      color: #ffffff;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .step-content {
+      flex: 1;
+    }
+    .step-title {
+      font-weight: 700;
+      color: #0f172a;
+      font-size: 12.5px;
+    }
+    .step-desc {
+      font-size: 12px;
+      color: #475569;
+    }
+    .diagram-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.6;
+      margin: 14px 0;
+      overflow-x: auto;
+    }
+    .page-break {
+      page-break-before: always;
+    }
+    .footer {
+      margin-top: 24px;
+      padding-top: 10px;
+      border-top: 1px solid #e2e8f0;
+      font-size: 10.5px;
+      color: #94a3b8;
+      display: flex;
+      justify-content: space-between;
+    }
+    code {
+      background: #e2e8f0;
+      padding: 1px 4px;
+      border-radius: 4px;
+      font-size: 11.5px;
+      color: #0f172a;
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="header-banner">
+    <div class="header-left">
+      <h1>TɔSharp (Wattsap) Architecture & Guide</h1>
+      <div class="tagline">Buy Sharp. Eat Happy. — WhatsApp-First Food Commerce Engine</div>
+    </div>
+    <div class="header-badge">
+      Next.js 16 + InsForge<br>Paystack (GHS) + WhatsApp
+    </div>
+  </div>
+
+  <!-- Section 1: Executive Overview -->
+  <h2>1. Platform Overview & Vision</h2>
+  <p>
+    <strong>TɔSharp</strong> is an end-to-end commerce platform tailored for the Ghanaian food economy. It bridges high-converting mobile web ordering with instant Mobile Money (MoMo) payments and real-time WhatsApp merchant-to-customer communication.
+  </p>
+
+  <div class="grid-3">
+    <div class="card">
+      <div class="badge badge-green">Customer Front</div>
+      <h3 style="margin-top: 8px;">Mobile Storefront</h3>
+      <p style="font-size: 11.5px;">Fast, mobile-optimized catalog for Ghanaian food lovers to browse dishes, customize portions, and checkout in seconds.</p>
+    </div>
+    <div class="card">
+      <div class="badge badge-blue">Payment Rail</div>
+      <h3 style="margin-top: 8px;">Paystack MoMo & Card</h3>
+      <p style="font-size: 11.5px;">Authoritative GHS billing supporting MTN Mobile Money, Telecel Cash, AT Money, and Visa/Mastercard.</p>
+    </div>
+    <div class="card">
+      <div class="badge badge-purple">Merchant Hub</div>
+      <h3 style="margin-top: 8px;">Vendor Dashboard</h3>
+      <p style="font-size: 11.5px;">Real-time kitchen management, live inventory controls, instant WhatsApp deep-link updates, and digital receipts.</p>
+    </div>
+  </div>
+
+  <!-- Section 2: Architectural Diagram -->
+  <h2>2. System Architecture & Information Flow</h2>
+  <div class="diagram-box">
+[ CUSTOMER MOBILE STOREFRONT ]  (/shop/amas-kitchen)
+       |
+       |-- Browse items, cart managed via React Context & LocalStorage
+       |-- Fills Name, Phone, Delivery Landmark
+       v
+[ CHECKOUT API ]  (/api/orders/checkout)
+       |
+       |-- Verifies prices authoritatively from database/seed
+       |-- Generates unique Order & Payment record (pending status)
+       |-- Initializes Paystack transaction in GHS (Pesewas)
+       v
+[ PAYSTACK GATEWAY ]
+       |-- Prompts Mobile Money PIN on customer device
+       |
+       +------------------------------------+
+       | (Customer Browser Redirect)        | (Server Webhook)
+       v                                    v
+[/api/paystack/verify]              [/api/paystack/webhook]
+       |                                    |
+       +-----------------+------------------+
+                         |
+                         v (Bypasses RLS via Admin Client)
+[ INSFORGE POSTGRES DATABASE ]
+  - orders: payment_status = 'paid', status = 'preparing'
+  - payments: status = 'success', paid_at = now()
+                         |
+                         +------------> Redirect to [/receipt/[orderId]]
+                         |
+                         v
+[ MERCHANT KITCHEN DASHBOARD ]  (/dashboard)
+  - Polls live orders every 15s
+  - "Accept Order" -> Opens WhatsApp with pre-filled message
+  - "Mark Ready" -> Dispatches rider / customer pickup alert
+  - "✓ Mark Paid" -> Manual recovery override for edge cases
+  </div>
+
+  <!-- Page Break for clean reading -->
+  <div class="page-break"></div>
+
+  <!-- Section 3: Deep Dive into Lifecycles -->
+  <h2>3. The Three Primary Lifecycles</h2>
+
+  <h3>A. Customer Ordering & Cart Lifecycle</h3>
+  <div class="flow-step">
+    <div class="step-number">1</div>
+    <div class="step-content">
+      <div class="step-title">Catalog Navigation & Dynamic Search</div>
+      <div class="step-desc">Customers load <code>/shop/[slug]</code>. Products are retrieved via <code>listProducts()</code> with category pills (Rice Dishes, Drinks, Extras). State is completely reactive.</div>
+    </div>
+  </div>
+  <div class="flow-step">
+    <div class="step-number">2</div>
+    <div class="step-content">
+      <div class="step-title">Persistent Local Cart</div>
+      <div class="step-desc"><code>CartProvider</code> synchronizes lines with <code>localStorage</code>. If a customer accidentally refreshes or switches apps to check MoMo balance, cart contents remain preserved.</div>
+    </div>
+  </div>
+  <div class="flow-step">
+    <div class="step-number">3</div>
+    <div class="step-content">
+      <div class="step-title">Authoritative Checkout Initiation</div>
+      <div class="step-desc"><code>CheckoutDrawer</code> submits the order to <code>/api/orders/checkout</code>. The server calculates line item totals, validates stock, creates database records, and calls Paystack's transaction initialize endpoint.</div>
+    </div>
+  </div>
+
+  <h3>B. Payment Verification & Two-Phase Settlement</h3>
+  <div class="flow-step">
+    <div class="step-number">1</div>
+    <div class="step-content">
+      <div class="step-title">Dual-Path Confirmation (Verify + Webhook)</div>
+      <div class="step-desc">
+        <strong>Path 1 (Browser Redirect):</strong> User is redirected to <code>/api/paystack/verify?reference=...</code> upon completing their MoMo prompt.<br>
+        <strong>Path 2 (Asynchronous Webhook):</strong> Paystack sends an event <code>charge.success</code> directly to <code>/api/paystack/webhook</code>, signed with HMAC-SHA512.
+      </div>
+    </div>
+  </div>
+  <div class="flow-step">
+    <div class="step-number">2</div>
+    <div class="step-content">
+      <div class="step-title">Admin Client Privilege Elevation</div>
+      <div class="step-desc">Both endpoints use <code>getInsforgeAdminClient()</code> with the service key, bypassing Postgres Row Level Security (RLS) to mark the order <code>payment_status = 'paid'</code> reliably.</div>
+    </div>
+  </div>
+
+  <h3>C. Vendor Dashboard & Kitchen Management</h3>
+  <div class="flow-step">
+    <div class="step-number">1</div>
+    <div class="step-content">
+      <div class="step-title">State-Gated Order Actions</div>
+      <div class="step-desc">
+        Unpaid orders show <code>⏳ Awaiting Payment</code> with a <code>✓ Mark Paid</code> override button.<br>
+        Once paid, the dashboard reveals sequential fulfillment controls:
+        <span class="badge badge-green" style="margin-left: 4px;">Accept & WhatsApp</span> &rarr;
+        <span class="badge badge-blue" style="margin-left: 4px;">Mark Ready</span> &rarr;
+        <span class="badge badge-purple" style="margin-left: 4px;">Send Receipt</span>.
+      </div>
+    </div>
+  </div>
+  <div class="flow-step">
+    <div class="step-number">2</div>
+    <div class="step-content">
+      <div class="step-title">WhatsApp Communication Engine</div>
+      <div class="step-desc">Clicking "Accept Order" automatically constructs a Ghanaian-styled WhatsApp message via <code>waMeUrl()</code> with the order items, customer name, order number, and a direct link to their receipt.</div>
+    </div>
+  </div>
+
+  <!-- Section 4: Resilient Storage Strategy -->
+  <h2>4. High-Availability Resilient Data Layer</h2>
+  <p>
+    TɔSharp implements a resilient repository architecture (<code>src/lib/data/repository.ts</code>) that protects both the vendor and customer from network interruptions:
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Mechanism</th>
+        <th>Behavior</th>
+        <th>Benefit</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Circuit Breaker & Timeout</strong></td>
+        <td>Database queries time out after 2.5s using <code>withDbTimeout()</code>.</td>
+        <td>Prevents the dashboard or storefront from hanging on spinning loaders if remote servers are slow.</td>
+      </tr>
+      <tr>
+        <td><strong>Local Storage Fallback</strong></td>
+        <td>On DB timeout or offline state, seamlessly switches to local structured data.</td>
+        <td>Vendors can continue seeing their menu and demo orders without interruption.</td>
+      </tr>
+      <tr>
+        <td><strong>Manual "Mark Paid" Button</strong></td>
+        <td>Direct API call to <code>/api/orders/mark-paid</code> to force-update payment status.</td>
+        <td>Recovers edge cases where Paystack received money but webhook network timed out.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- Page Break for clean reading -->
+  <div class="page-break"></div>
+
+  <!-- Section 5: Database Schema Reference -->
+  <h2>5. Database Schema Reference (PostgreSQL)</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Table</th>
+        <th>Key Columns</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>shops</code></td>
+        <td><code>id, name, slug, whatsapp_phone, delivery_fee_ghs, is_open, logo_url</code></td>
+        <td>Store profile, operating hours, delivery fee rates, and WhatsApp contact.</td>
+      </tr>
+      <tr>
+        <td><code>products</code></td>
+        <td><code>id, shop_id, name, category, price_ghs, in_stock, image_url</code></td>
+        <td>Menu items with live stock status toggles (In Stock / Sold Out).</td>
+      </tr>
+      <tr>
+        <td><code>orders</code></td>
+        <td><code>id, shop_id, order_number, customer_name, customer_phone, status, payment_status, total_ghs, items</code></td>
+        <td>Customer orders, delivery address, fulfillment state machine, and JSON item lists.</td>
+      </tr>
+      <tr>
+        <td><code>payments</code></td>
+        <td><code>id, order_id, reference, amount_ghs, status, channel, paid_at</code></td>
+        <td>Paystack transaction tracking, idempotency verification, and payment auditing.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- Section 6: File Map -->
+  <h2>6. Codebase File Map</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th>File Path</th>
+        <th>Responsibility</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>src/components/dashboard-client.tsx</code></td>
+        <td>The merchant vendor hub: overview stats, order fulfillment actions, meal creation, settings.</td>
+      </tr>
+      <tr>
+        <td><code>src/components/shop-storefront.tsx</code></td>
+        <td>The customer mobile shopping experience, product search, category navigation, cart drawer.</td>
+      </tr>
+      <tr>
+        <td><code>src/context/cart-context.tsx</code></td>
+        <td>Client-side cart state management with persistent storage and item count helpers.</td>
+      </tr>
+      <tr>
+        <td><code>src/app/api/orders/checkout/route.ts</code></td>
+        <td>Checkout API: calculates prices, inserts order record, creates Paystack transaction.</td>
+      </tr>
+      <tr>
+        <td><code>src/app/api/paystack/verify/route.ts</code></td>
+        <td>Customer return callback handler: verifies transaction and forwards to receipt.</td>
+      </tr>
+      <tr>
+        <td><code>src/app/api/paystack/webhook/route.ts</code></td>
+        <td>Background payment listener: HMAC-SHA512 verification, amount checks, order updates.</td>
+      </tr>
+      <tr>
+        <td><code>src/app/api/orders/mark-paid/route.ts</code></td>
+        <td>Administrative manual payment override route that bypasses RLS.</td>
+      </tr>
+      <tr>
+        <td><code>src/lib/data/repository.ts</code></td>
+        <td>Unified data repository with circuit breaker and local storage fallback.</td>
+      </tr>
+      <tr>
+        <td><code>src/lib/whatsapp.ts</code></td>
+        <td>Generates Ghanaian-formatted WhatsApp message links with deep links.</td>
+      </tr>
+      <tr>
+        <td><code>src/lib/format.ts</code></td>
+        <td>Ghanaian Cedi formatting (<code>GHS XX.XX</code>) and order numbers (<code>#050</code>).</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- Footer -->
+  <div class="footer">
+    <div>TɔSharp — Technical Architecture & Operational Guide</div>
+    <div>Generated for Ama's Kitchen & Platform Developers &bull; Confidential</div>
+  </div>
+
+</body>
+</html>

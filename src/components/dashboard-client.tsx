@@ -924,8 +924,8 @@ export function DashboardClient() {
 
                       {/* Items */}
                       <ul className="divide-y divide-border/50 rounded-xl bg-background p-3 text-xs">
-                        {order.items.map((item) => (
-                          <li key={item.productId} className="flex justify-between py-1">
+                        {order.items.map((item, idx) => (
+                          <li key={`${item.productId}-${idx}`} className="flex justify-between py-1">
                             <span>
                               {item.quantity}x {item.name}
                             </span>

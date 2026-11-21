@@ -104,15 +104,25 @@ export async function POST(req: Request) {
       }));
     }
 
+    // Consolidate duplicate product entries by ID
+    const consolidatedMap = new Map<string, number>();
+    for (const item of items) {
+      const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+      consolidatedMap.set(
+        item.productId,
+        (consolidatedMap.get(item.productId) || 0) + qty,
+      );
+    }
+
     // Verify stock and compute total on server
     let serverTotalGhs = 0;
     const verifiedOrderItems: OrderItem[] = [];
 
-    for (const item of items) {
-      const match = authoritativeProducts.find((p) => p.id === item.productId);
+    for (const [productId, qty] of consolidatedMap.entries()) {
+      const match = authoritativeProducts.find((p) => p.id === productId);
       if (!match) {
         return NextResponse.json(
-          { error: `Product ID ${item.productId} not found in this shop.` },
+          { error: `Product ID ${productId} not found in this shop.` },
           { status: 400 },
         );
       }
@@ -122,7 +132,6 @@ export async function POST(req: Request) {
           { status: 400 },
         );
       }
-      const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
       serverTotalGhs += match.priceGhs * qty;
       verifiedOrderItems.push({
         productId: match.id,

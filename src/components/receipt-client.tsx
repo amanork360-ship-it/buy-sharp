@@ -118,8 +118,8 @@ export function ReceiptClient({ orderId }: { orderId: string }) {
 
         {/* Items List */}
         <div className="mt-4 space-y-2 border-b border-dashed border-border/80 pb-3 text-xs">
-          {order.items.map((item) => (
-            <div key={item.productId} className="flex justify-between">
+          {order.items.map((item, idx) => (
+            <div key={`${item.productId}-${idx}`} className="flex justify-between">
               <span className="font-medium text-foreground">
                 {item.quantity} × {item.name}
               </span>
