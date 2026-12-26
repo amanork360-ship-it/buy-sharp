@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { isInsforgeConfigured } from "@/lib/insforge";
 import { getInsforgeAdminClient } from "@/lib/insforge-server";
+import { getServerSecret } from "@/lib/server-env";
 
 export async function POST(req: Request) {
   try {
-    const { getServerSecret } = await import("@/lib/server-env");
     const secret = getServerSecret("PAYSTACK_SECRET_KEY");
     if (!secret) {
       console.error("Paystack webhook received but PAYSTACK_SECRET_KEY is unset");
@@ -41,12 +41,11 @@ export async function POST(req: Request) {
 
     const event = JSON.parse(rawBody);
 
-    // We specifically care about charge.success
     if (event.event === "charge.success") {
       const data = event.data;
       const reference = data.reference;
       const amountPesewas = Number(data.amount);
-      const currency = data.currency;
+      const currency = String(data.currency ?? "").toUpperCase();
       const channel = data.channel;
       const paidAt = data.paid_at || new Date().toISOString();
 
@@ -55,11 +54,15 @@ export async function POST(req: Request) {
       }
 
       if (currency !== "GHS") {
-        console.warn(`Unexpected currency in Paystack charge: ${currency}`);
+        console.error(`Unexpected currency in Paystack charge: ${currency}`);
+        return NextResponse.json({ error: "Unsupported currency" }, { status: 400 });
       }
 
       if (isInsforgeConfigured()) {
-        const insforge = getInsforgeAdminClient()!;
+        const insforge = getInsforgeAdminClient();
+        if (!insforge) {
+          return NextResponse.json({ error: "Admin client unavailable" }, { status: 500 });
+        }
 
         // 1. Fetch matching payment record
         const { data: payments, error: findError } = await insforge.database
@@ -70,7 +73,6 @@ export async function POST(req: Request) {
 
         if (findError || !payments || payments.length === 0) {
           console.warn(`Webhook: Payment reference not found: ${reference}`);
-          // Return 200 so Paystack does not retry endlessly for untracked references
           return NextResponse.json({ received: true, note: "Reference untracked" });
         }
 
@@ -81,7 +83,7 @@ export async function POST(req: Request) {
           status: string;
         };
 
-        // 2. Idempotency check: if already success, no-op
+        // 2. Idempotency check
         if (payment.status === "success") {
           return NextResponse.json({ received: true, note: "Already processed" });
         }
@@ -104,7 +106,7 @@ export async function POST(req: Request) {
         }
 
         // 4. Update payment record
-        await insforge.database
+        const { error: payUpdateErr } = await insforge.database
           .from("payments")
           .update({
             status: "success",
@@ -114,8 +116,13 @@ export async function POST(req: Request) {
           })
           .eq("id", payment.id);
 
+        if (payUpdateErr) {
+          console.error("Webhook payment update error:", payUpdateErr);
+          return NextResponse.json({ error: "Failed to update payment" }, { status: 500 });
+        }
+
         // 5. Update order record to paid
-        await insforge.database
+        const { error: orderUpdateErr } = await insforge.database
           .from("orders")
           .update({
             payment_status: "paid",
@@ -123,6 +130,11 @@ export async function POST(req: Request) {
             status: "preparing",
           })
           .eq("id", payment.order_id);
+
+        if (orderUpdateErr) {
+          console.error("Webhook order update error:", orderUpdateErr);
+          return NextResponse.json({ error: "Failed to update order" }, { status: 500 });
+        }
 
         console.log(`Payment confirmed via webhook for Order: ${payment.order_id}`);
       }

@@ -1,4 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" fill="none">
-  <rect width="192" height="192" rx="40" fill="#15803D"/>
-  <text x="96" y="118" text-anchor="middle" font-family="Georgia, serif" font-size="88" font-weight="700" fill="#fff">T</text>
+  <rect width="192" height="192" rx="44" fill="#111111"/>
+  <rect x="4" y="4" width="184" height="184" rx="40" stroke="white" stroke-opacity="0.12" stroke-width="2"/>
+  <path d="M70 58C70 43.6406 81.6406 32 96 32C110.359 32 122 43.6406 122 58" stroke="white" stroke-width="10" stroke-linecap="round"/>
+  <path d="M46 64H146L134 156H58L46 64Z" fill="white"/>
+  <path d="M102 64L76 110H96L86 156L122 100H100L102 64Z" fill="#FF5C00"/>
 </svg>

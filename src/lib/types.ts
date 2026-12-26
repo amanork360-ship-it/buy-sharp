@@ -8,6 +8,7 @@ export type PaymentMethod =
   | "mtn_momo"
   | "telecel_cash"
   | "card"
+  | "momo_direct"
   | "simulated";
 
 export interface Shop {
@@ -22,6 +23,9 @@ export interface Shop {
   coverUrl?: string;
   deliveryFeeGhs?: number;
   isOpen?: boolean;
+  paystackSubaccountCode?: string;
+  settlementBank?: string;
+  accountNumber?: string;
 }
 
 export interface Product {
@@ -31,8 +35,17 @@ export interface Product {
   category: string;
   description: string;
   priceGhs: number;
+  /** Poster still. Shown on the board and before a video plays. */
   imageUrl: string;
   inStock: boolean;
+  stockCount?: number;
+  /** Shop-owner film. Played in the shorts feed and the product sheet. */
+  videoUrl?: string;
+  videoKey?: string;
+  /** Measured from the file when the owner uploads it. */
+  videoDurationSec?: number;
+  videoOrientation?: "portrait" | "landscape" | "square";
+  videoTone?: "warm" | "cool" | "fresh" | "bright" | "moody";
 }
 
 export interface OrderItem {

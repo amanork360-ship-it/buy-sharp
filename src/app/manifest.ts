@@ -2,27 +2,33 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "TɔSharp",
-    short_name: "TɔSharp",
+    name: "Buy Sharp — WhatsApp Commerce & MoMo Checkout",
+    short_name: "Buy Sharp",
     description:
-      "WhatsApp Order-to-Receipt organizer for Ghana food vendors (GHS).",
+      "Modern WhatsApp Commerce & Mobile Money Checkout for ambitious businesses (GHS).",
     start_url: "/",
     display: "standalone",
-    background_color: "#F8FAFC",
-    theme_color: "#15803D",
+    background_color: "#F5F5F7",
+    theme_color: "#FF5C00",
     orientation: "portrait",
     icons: [
       {
-        src: "/icon-192.svg",
+        src: "/images/icon-192.png",
         sizes: "192x192",
-        type: "image/svg+xml",
+        type: "image/png",
         purpose: "any",
       },
       {
-        src: "/icon-512.svg",
+        src: "/images/icon-512.png",
         sizes: "512x512",
-        type: "image/svg+xml",
+        type: "image/png",
         purpose: "any",
+      },
+      {
+        src: "/images/og-square.png",
+        sizes: "600x600",
+        type: "image/png",
+        purpose: "maskable",
       },
     ],
   };

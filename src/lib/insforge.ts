@@ -1,21 +1,26 @@
-import { createClient, type InsForgeClient } from "@insforge/sdk";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+
+export type CompatClient = SupabaseClient & {
+  database: SupabaseClient;
+};
 
 export function isInsforgeConfigured(): boolean {
   return Boolean(
-    process.env.NEXT_PUBLIC_INSFORGE_URL &&
-      process.env.NEXT_PUBLIC_INSFORGE_ANON_KEY,
+    process.env.NEXT_PUBLIC_SUPABASE_URL &&
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   );
 }
 
-let client: InsForgeClient | null = null;
+let client: CompatClient | null = null;
 
-export function getInsforgeClient(): InsForgeClient | null {
+export function getInsforgeClient(): CompatClient | null {
   if (!isInsforgeConfigured()) return null;
   if (!client) {
-    client = createClient({
-      baseUrl: process.env.NEXT_PUBLIC_INSFORGE_URL!,
-      anonKey: process.env.NEXT_PUBLIC_INSFORGE_ANON_KEY!,
-    });
+    const sb = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    );
+    client = Object.assign(sb, { database: sb }) as CompatClient;
   }
   return client;
 }

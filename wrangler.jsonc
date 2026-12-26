@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "tosharp",
+  "name": "buysharp",
   "main": ".open-next/worker.js",
   "compatibility_date": "2024-12-30",
   "compatibility_flags": [
@@ -14,8 +14,11 @@
     "NEXT_PUBLIC_INSFORGE_URL": "https://z8676cm7.us-east.insforge.app",
     "NEXT_PUBLIC_INSFORGE_ANON_KEY": "anon_0b6874a893654a150c6d1cd8ffa574e4e1dd954f870df02dbdd421cb92bb3983",
     "INSFORGE_URL": "https://z8676cm7.us-east.insforge.app",
-    "NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY": "pk_test_1ebae37efa06a9f794874e874c011c4c0af3c3ec",
+    "INSFORGE_API_KEY": "ik_734716ee28839cf9c82f0249a6e51f42",
+    "NEXT_PUBLIC_SUPABASE_URL": "https://gddaslztpbhiwdqmcoql.supabase.co",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdkZGFzbHp0cGJoaXdkcW1jb3FsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MDY0NjEsImV4cCI6MjExMzE4MjQ2MX0.fOLFhW3sz8POa1gXEugGx6ZVgxiib7P76RQaKyPQeIM",
+    "NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY": "pk_live_34db05dc48bc32a19403ab695d564ec8d67d1b08",
     "NEXT_PUBLIC_DEV_SIMULATE_PAYMENTS": "false",
-    "NEXT_PUBLIC_APP_URL": "https://tosharp.amanork360.workers.dev"
+    "NEXT_PUBLIC_APP_URL": "https://buysharp.amanork360.workers.dev"
   }
 }

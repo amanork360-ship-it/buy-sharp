@@ -4,10 +4,9 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Minus, Plus, X } from "lucide-react";
 import { useCart } from "@/context/cart-context";
-import { createOrder } from "@/lib/data/repository";
-import { formatGhs } from "@/lib/format";
+import { createOrder, rememberOrder } from "@/lib/data/repository";
+import { formatGhs, formatPhoneDisplay, momoDialHref, shopMomoNetwork, shopMomoNumber } from "@/lib/format";
 import {
-  appBaseUrl,
   clientPaystackPublicKey,
   clientShouldSimulatePayments,
 } from "@/lib/paystack-client";
@@ -49,6 +48,9 @@ export function CheckoutDrawer({ open, onClose, shop, products }: Props) {
 
   const total = totalFor(products);
   const simulate = clientShouldSimulatePayments();
+  const momoNumber = shopMomoNumber(shop);
+  const momoNetwork = shopMomoNetwork(shop);
+  const canPaystack = !simulate && !!clientPaystackPublicKey();
 
   const cartItems = useMemo(
     () =>
@@ -98,6 +100,59 @@ export function CheckoutDrawer({ open, onClose, shop, products }: Props) {
     }
   }
 
+  async function startDirectMomo() {
+    setError(null);
+    if (!name.trim() || !phone.trim()) {
+      setError("Enter your name and WhatsApp number.");
+      return;
+    }
+    if (fulfillment === "delivery" && !landmark.trim()) {
+      setError("Add a delivery landmark.");
+      return;
+    }
+    if (!momoNumber.trim()) {
+      setError("This shop has not added a Mobile Money number yet.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await fetch("/api/orders/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          shopId: shop.id,
+          customerName: name.trim(),
+          customerPhone: phone.trim(),
+          fulfillment,
+          landmark: fulfillment === "delivery" ? landmark.trim() : "Pickup",
+          items: cartItems.map(({ product, quantity }) => ({
+            productId: product.id,
+            quantity,
+          })),
+          simulate: false,
+          directMomo: true,
+        }),
+      });
+      const json = (await res.json()) as {
+        order?: Parameters<typeof rememberOrder>[0];
+        orderId?: string;
+        error?: string;
+      };
+      if (!res.ok || !json.orderId || !json.order) {
+        throw new Error(json.error || "Could not start Mobile Money payment.");
+      }
+      rememberOrder(json.order);
+      const dial = momoDialHref(shop, json.order.totalGhs);
+      clear();
+      onClose();
+      router.push(`/receipt/${json.orderId}`);
+      window.location.href = dial;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not start payment.");
+      setBusy(false);
+    }
+  }
+
   async function startPaystack() {
     setError(null);
     if (!name.trim() || !phone.trim()) {
@@ -109,10 +164,13 @@ export function CheckoutDrawer({ open, onClose, shop, products }: Props) {
       return;
     }
     setBusy(true);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 15000);
     try {
       const res = await fetch("/api/orders/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           shopId: shop.id,
           customerName: name.trim(),
@@ -133,23 +191,30 @@ export function CheckoutDrawer({ open, onClose, shop, products }: Props) {
       if (!res.ok || !json.authorizationUrl) {
         throw new Error(json.error || "Paystack initialization failed");
       }
-      clear();
-      window.location.href = json.authorizationUrl;
+      window.location.assign(json.authorizationUrl);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Payment init failed");
+      const msg =
+        e instanceof Error && e.name === "AbortError"
+          ? "Request timed out. Check your internet connection and try again."
+          : e instanceof Error
+            ? e.message
+            : "Payment init failed";
+      setError(msg);
       setBusy(false);
+    } finally {
+      window.clearTimeout(timer);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center">
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
       <button
         type="button"
         aria-label="Close checkout"
-        className="animate-fade-in absolute inset-0 bg-slate-900/40"
+        className="animate-fade-in absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]"
         onClick={onClose}
       />
-      <div className="animate-slide-up relative flex max-h-[92vh] w-full max-w-lg flex-col rounded-t-3xl bg-card shadow-2xl">
+      <div className="animate-slide-up relative flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-3xl bg-card shadow-2xl sm:rounded-3xl">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <h2 className="font-display text-lg font-semibold text-foreground">
             Your Cart
@@ -254,30 +319,40 @@ export function CheckoutDrawer({ open, onClose, shop, products }: Props) {
           ) : null}
         </div>
 
-        <div className="space-y-2 border-t border-border px-4 py-4">
+        <div className="space-y-2 border-t border-border px-4 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4">
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted">
               {itemCount} item{itemCount === 1 ? "" : "s"}
             </span>
             <span className="font-bold">{formatGhs(total)}</span>
           </div>
-          {simulate ? (
-            <button
-              type="button"
-              disabled={busy || itemCount === 0}
-              onClick={completeSimulatedPayment}
-              className="w-full rounded-2xl bg-primary py-3.5 text-sm font-bold text-white transition hover:bg-primary-dark disabled:opacity-50"
-            >
-              {busy ? "Processing…" : `Pay ${formatGhs(total)}`}
-            </button>
+          {canPaystack ? (
+            <>
+              <button
+                type="button"
+                disabled={busy || itemCount === 0}
+                onClick={startPaystack}
+                className="w-full rounded-2xl bg-primary py-3.5 text-sm font-bold text-white transition hover:bg-primary-dark disabled:opacity-50"
+              >
+                {busy ? "Redirecting to Paystack…" : `Pay ${formatGhs(total)} (MoMo or Card)`}
+              </button>
+              <button
+                type="button"
+                disabled={busy || itemCount === 0}
+                onClick={startDirectMomo}
+                className="w-full rounded-2xl border border-border py-2.5 text-xs font-semibold text-foreground transition hover:bg-slate-50"
+              >
+                Send MoMo directly to shop
+              </button>
+            </>
           ) : (
             <button
               type="button"
-              disabled={busy || itemCount === 0 || !clientPaystackPublicKey()}
-              onClick={startPaystack}
+              disabled={busy || itemCount === 0}
+              onClick={startDirectMomo}
               className="w-full rounded-2xl bg-primary py-3.5 text-sm font-bold text-white transition hover:bg-primary-dark disabled:opacity-50"
             >
-              {busy ? "Redirecting…" : `Pay ${formatGhs(total)}`}
+              {busy ? "Preparing payment…" : `Pay ${formatGhs(total)} with Mobile Money`}
             </button>
           )}
           {simulate ? (
@@ -291,7 +366,9 @@ export function CheckoutDrawer({ open, onClose, shop, products }: Props) {
             </button>
           ) : null}
           <p className="text-center text-[11px] text-muted">
-            GHS · MTN MoMo / Telecel Cash / Card via Paystack
+            {canPaystack
+              ? "Secured by Paystack · MTN MoMo, Telecel Cash & Card"
+              : `Opens ${momoNetwork} for ${formatPhoneDisplay(momoNumber)}. Press send, then your PIN.`}
           </p>
         </div>
       </div>

@@ -1,16 +1,19 @@
 import { NextResponse } from "next/server";
 import { getInsforgeClient, isInsforgeConfigured } from "@/lib/insforge";
-import { seedProducts } from "@/lib/data/seed";
-import { appBaseUrl } from "@/lib/paystack-client";
+import { getInsforgeAdminClient } from "@/lib/insforge-server";
+import { getServerSecret } from "@/lib/server-env";
+import { getSiteUrl } from "@/lib/site-url";
+import { seedProducts, seedShop } from "@/lib/data/seed";
+import { shopMomoNumber } from "@/lib/format";
 import type { FulfillmentType, Order, OrderItem } from "@/lib/types";
 
 /** Get the next order number for a shop from the DB (MAX + 1) or fallback to 1. */
 async function nextDbOrderNumber(
-  insforge: ReturnType<typeof getInsforgeClient>,
+  dbClient: NonNullable<ReturnType<typeof getInsforgeClient>>,
   shopId: string,
 ): Promise<number> {
   try {
-    const { data } = await insforge!.database
+    const { data } = await dbClient.database
       .from("orders")
       .select("order_number")
       .eq("shop_id", shopId)
@@ -22,7 +25,7 @@ async function nextDbOrderNumber(
     }
     return 1;
   } catch {
-    return Math.floor(Math.random() * 90000) + 10000; // random fallback avoids collision
+    return Math.floor(Math.random() * 90000) + 10000;
   }
 }
 
@@ -34,6 +37,8 @@ interface CheckoutRequest {
   landmark?: string;
   items: { productId: string; quantity: number }[];
   simulate?: boolean;
+  /** Customer sends Mobile Money directly to the shop (manual confirmation). */
+  directMomo?: boolean;
 }
 
 export async function POST(req: Request) {
@@ -47,7 +52,20 @@ export async function POST(req: Request) {
       landmark = "",
       items,
       simulate = false,
+      directMomo = false,
     } = body;
+
+    // Block simulated "free paid" orders in production
+    if (
+      simulate &&
+      process.env.NODE_ENV === "production" &&
+      process.env.NEXT_PUBLIC_DEV_SIMULATE_PAYMENTS !== "true"
+    ) {
+      return NextResponse.json(
+        { error: "Simulated payments are disabled in production." },
+        { status: 403 },
+      );
+    }
 
     // 1. Validation
     if (!shopId || !customerName?.trim() || !customerPhone?.trim()) {
@@ -64,6 +82,8 @@ export async function POST(req: Request) {
       );
     }
 
+    const dbClient = getInsforgeAdminClient() ?? getInsforgeClient();
+
     // 2. Authoritative Price Calculation (Server-Side Price Validation)
     let authoritativeProducts: {
       id: string;
@@ -73,10 +93,9 @@ export async function POST(req: Request) {
       shopId: string;
     }[] = [];
 
-    const insforge = getInsforgeClient();
-    if (isInsforgeConfigured() && insforge) {
+    if (isInsforgeConfigured() && dbClient) {
       const productIds = items.map((i) => i.productId);
-      const { data, error } = await insforge.database
+      const { data, error } = await dbClient.database
         .from("products")
         .select("id, name, price_ghs, in_stock, shop_id")
         .in("id", productIds)
@@ -93,8 +112,11 @@ export async function POST(req: Request) {
       }
     }
 
-    // Fallback to seed in dev/demo if not found in DB
-    if (authoritativeProducts.length === 0) {
+    // Fallback to seed only when DB is unconfigured or in dev demo
+    if (
+      authoritativeProducts.length === 0 &&
+      (!isInsforgeConfigured() || process.env.NODE_ENV !== "production")
+    ) {
       authoritativeProducts = seedProducts.map((p) => ({
         id: p.id,
         name: p.name,
@@ -147,10 +169,9 @@ export async function POST(req: Request) {
     const orderId = crypto.randomUUID();
     const reference = `tosharp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
-    // Order number: DB-authoritative (MAX per shop + 1) or fallback for seed/demo
     let orderNumber = 1;
-    if (isInsforgeConfigured() && insforge) {
-      orderNumber = await nextDbOrderNumber(insforge, shopId);
+    if (isInsforgeConfigured() && dbClient) {
+      orderNumber = await nextDbOrderNumber(dbClient, shopId);
     } else {
       orderNumber = Math.floor(Math.random() * 90000) + 10000;
     }
@@ -163,18 +184,17 @@ export async function POST(req: Request) {
       customerPhone: customerPhone.trim(),
       fulfillment,
       landmark: fulfillment === "delivery" ? landmark.trim() : "Pickup",
-      status: "preparing",
+      status: simulate ? "preparing" : "pending",
       paymentStatus: simulate ? "paid" : "pending",
-      paymentMethod: simulate ? "simulated" : "mtn_momo",
+      paymentMethod: simulate ? "simulated" : directMomo ? "momo_direct" : "mtn_momo",
       totalGhs: serverTotalGhs,
       items: verifiedOrderItems,
       createdAt: new Date().toISOString(),
     };
 
-    // 4. Persist to InsForge (PostgreSQL) if configured
-    if (isInsforgeConfigured() && insforge) {
-      // Insert Order
-      const { error: orderError } = await insforge.database.from("orders").insert([
+    // 4. Persist to PostgreSQL if configured
+    if (isInsforgeConfigured() && dbClient) {
+      const { error: orderError } = await dbClient.database.from("orders").insert([
         {
           id: orderRecord.id,
           shop_id: orderRecord.shopId,
@@ -201,21 +221,20 @@ export async function POST(req: Request) {
         }
       }
 
-      // Insert Payment Ledger Record
-      const { error: paymentError } = await insforge.database.from("payments").insert([
+      const { error: paymentError } = await dbClient.database.from("payments").insert([
         {
           order_id: orderRecord.id,
-          shop_id: orderRecord.shopId,
-          provider: "paystack",
           reference,
           amount_ghs: serverTotalGhs,
-          currency: "GHS",
           status: simulate ? "success" : "pending",
           channel: simulate ? "simulated" : "mobile_money",
           paid_at: simulate ? new Date().toISOString() : null,
           metadata: {
-            customerName,
-            customerPhone,
+            shopId: orderRecord.shopId,
+            provider: directMomo ? "momo_direct" : "paystack",
+            currency: "GHS",
+            customerName: orderRecord.customerName,
+            customerPhone: orderRecord.customerPhone,
             fulfillment,
           },
         },
@@ -223,21 +242,45 @@ export async function POST(req: Request) {
 
       if (paymentError) {
         console.error("Payment ledger error:", paymentError);
+        if (process.env.NODE_ENV === "production") {
+          return NextResponse.json(
+            { error: "Could not initialize payment ledger." },
+            { status: 500 },
+          );
+        }
       }
     }
 
-    // 5. Handle Simulated vs. Real Paystack Checkout
-    if (simulate) {
+    // 5. Simulated checkout, or Mobile Money sent straight to the shop.
+    if (simulate || directMomo) {
+      let payTo = seedShop.whatsappPhone;
+      if (isInsforgeConfigured() && dbClient) {
+        const { data } = await dbClient.database
+          .from("shops")
+          .select("whatsapp_phone, account_number, settlement_bank")
+          .eq("id", shopId)
+          .limit(1);
+        const row = (data as Record<string, unknown>[] | null)?.[0];
+        if (row) {
+          payTo = shopMomoNumber({
+            whatsappPhone: String(row.whatsapp_phone ?? payTo),
+            accountNumber: (row.account_number as string) ?? undefined,
+            settlementBank: (row.settlement_bank as string) ?? undefined,
+          });
+        }
+      }
+
       return NextResponse.json({
         success: true,
         orderId: orderRecord.id,
         order: orderRecord,
-        simulated: true,
+        simulated: simulate,
+        directMomo,
+        payTo,
       });
     }
 
-    // Real Paystack Checkout
-    const { getServerSecret } = await import("@/lib/server-env");
+    // 6. Real Paystack Checkout (MoMo + Card) with 3% Platform Split
     const paystackSecret = getServerSecret("PAYSTACK_SECRET_KEY");
     if (!paystackSecret) {
       return NextResponse.json(
@@ -246,9 +289,48 @@ export async function POST(req: Request) {
       );
     }
 
+    const reqOrigin = new URL(req.url).origin;
+    const baseUrl = reqOrigin.includes("localhost") ? reqOrigin : getSiteUrl();
+    const callbackUrl = `${baseUrl}/api/paystack/verify?reference=${encodeURIComponent(reference)}`;
+
     const cleanPhone = customerPhone.replace(/\D/g, "");
     const email = `${cleanPhone || "customer"}@customer.tosharp.app`;
-    const callbackUrl = `${appBaseUrl()}/api/paystack/verify?reference=${reference}`;
+
+    // Look up vendor's Paystack subaccount code for automatic 3% split settlement
+    let subaccountCode: string | undefined;
+    if (isInsforgeConfigured() && dbClient) {
+      const { data: shopRow } = await dbClient.database
+        .from("shops")
+        .select("paystack_subaccount_code")
+        .eq("id", shopId)
+        .limit(1);
+      const code = (shopRow?.[0] as Record<string, unknown> | undefined)
+        ?.paystack_subaccount_code;
+      if (typeof code === "string" && code.trim().length > 0) {
+        subaccountCode = code.trim();
+      }
+    }
+
+    const paystackPayload: Record<string, unknown> = {
+      email,
+      amount: Math.round(serverTotalGhs * 100), // Pesewas
+      currency: "GHS",
+      reference,
+      callback_url: callbackUrl,
+      channels: ["mobile_money", "card"],
+      metadata: {
+        orderId: orderRecord.id,
+        shopId,
+        customerName: orderRecord.customerName,
+        customerPhone: orderRecord.customerPhone,
+        fulfillment,
+        landmark: orderRecord.landmark,
+      },
+    };
+
+    if (subaccountCode) {
+      paystackPayload.subaccount = subaccountCode;
+    }
 
     const paystackRes = await fetch(
       "https://api.paystack.co/transaction/initialize",
@@ -258,22 +340,7 @@ export async function POST(req: Request) {
           Authorization: `Bearer ${paystackSecret}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          email,
-          amount: Math.round(serverTotalGhs * 100), // Pesewas
-          currency: "GHS",
-          reference,
-          callback_url: callbackUrl,
-          channels: ["mobile_money", "card"],
-          metadata: {
-            orderId: orderRecord.id,
-            shopId,
-            customerName: customerName.trim(),
-            customerPhone: customerPhone.trim(),
-            fulfillment,
-            landmark: orderRecord.landmark,
-          },
-        }),
+        body: JSON.stringify(paystackPayload),
       },
     );
 

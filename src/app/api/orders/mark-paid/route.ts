@@ -5,13 +5,17 @@ import { getInsforgeAdminClient } from "@/lib/insforge-server";
 /**
  * POST /api/orders/mark-paid
  * Manually marks an order as paid when Paystack confirmed it but the
- * database update failed (e.g. network issue during verify/webhook).
- * Uses the admin/service-role key to bypass RLS.
+ * database update failed. Strictly requires an authenticated shop owner.
  */
 export async function POST(req: Request) {
   try {
-    const { orderId } = (await req.json()) as { orderId: string };
+    const authHeader = req.headers.get("authorization") ?? "";
+    const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    if (!token) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
+    const { orderId } = (await req.json()) as { orderId: string };
     if (!orderId) {
       return NextResponse.json({ error: "orderId is required" }, { status: 400 });
     }
@@ -22,10 +26,35 @@ export async function POST(req: Request) {
 
     const insforge = getInsforgeAdminClient();
     if (!insforge) {
-      return NextResponse.json({ error: "Admin client unavailable — check INSFORGE_API_KEY" }, { status: 503 });
+      return NextResponse.json({ error: "Admin client unavailable" }, { status: 503 });
     }
 
-    // Update the order payment status
+    const { data: userData, error: userErr } = await insforge.auth.getUser(token);
+    if (userErr || !userData?.user?.id) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    // Verify the authenticated user owns the shop for this order
+    const { data: orderRow, error: fetchErr } = await insforge.database
+      .from("orders")
+      .select("id, shop_id")
+      .eq("id", orderId)
+      .single();
+
+    if (fetchErr || !orderRow) {
+      return NextResponse.json({ error: "Order not found" }, { status: 404 });
+    }
+
+    const { data: shopRow } = await insforge.database
+      .from("shops")
+      .select("owner_id")
+      .eq("id", (orderRow as { shop_id: string }).shop_id)
+      .single();
+
+    if (!shopRow || (shopRow as { owner_id: string | null }).owner_id !== userData.user.id) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const { error: orderErr } = await insforge.database
       .from("orders")
       .update({
@@ -39,7 +68,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: orderErr.message }, { status: 500 });
     }
 
-    // Also update the linked payment record if it exists
     await insforge.database
       .from("payments")
       .update({
@@ -48,9 +76,8 @@ export async function POST(req: Request) {
         metadata: { manually_marked: true, marked_at: new Date().toISOString() },
       })
       .eq("order_id", orderId)
-      .neq("status", "success"); // Don't overwrite already-confirmed payments
+      .neq("status", "success");
 
-    console.log(`Order ${orderId} manually marked as paid`);
     return NextResponse.json({ success: true });
   } catch (err) {
     console.error("mark-paid error:", err);

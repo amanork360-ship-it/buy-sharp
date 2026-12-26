@@ -6,12 +6,28 @@ import { ShopStorefront } from "@/components/shop-storefront";
 import { getShopBySlug, listProducts } from "@/lib/data/repository";
 import type { Product, Shop } from "@/lib/types";
 
-export function ShopPageClient({ slug }: { slug: string }) {
-  const [shop, setShop] = useState<Shop | null>(null);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
+export function ShopPageClient({
+  slug,
+  initialShop = null,
+  initialProducts = [],
+}: {
+  slug: string;
+  initialShop?: Shop | null;
+  initialProducts?: Product[];
+}) {
+  const [shop, setShop] = useState<Shop | null>(initialShop);
+  const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [loading, setLoading] = useState(!initialShop);
 
   useEffect(() => {
+    // If the server already loaded the shop, render immediately without blocking.
+    if (initialShop) {
+      setShop(initialShop);
+      setProducts(initialProducts);
+      setLoading(false);
+      return;
+    }
+
     let cancelled = false;
     (async () => {
       try {
@@ -36,7 +52,7 @@ export function ShopPageClient({ slug }: { slug: string }) {
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [slug, initialShop, initialProducts]);
 
   if (loading) {
     return (
@@ -51,7 +67,7 @@ export function ShopPageClient({ slug }: { slug: string }) {
       <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-background px-6 text-center">
         <p className="font-display text-xl font-semibold">Shop not found</p>
         <Link href="/" className="text-sm font-semibold text-primary">
-          Back to TɔSharp
+          Back to Buy Sharp
         </Link>
       </div>
     );

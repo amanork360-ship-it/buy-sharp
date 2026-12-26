@@ -1,0 +1,383 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { animate, motion, useAnimate, useMotionValue } from "motion/react";
+
+const TILE = 160;
+const BASKET = 56;
+const TILE_TO_BASKET = BASKET / TILE;
+
+function wrap(min: number, max: number, value: number) {
+  const range = max - min;
+  return ((((value - min) % range) + range) % range) + min;
+}
+
+function quadratic(t: number, p0: number, p1: number, p2: number) {
+  const rest = 1 - t;
+  return rest * rest * p0 + 2 * rest * t * p1 + t * t * p2;
+}
+
+function tangentAngle(
+  t: number,
+  x0: number,
+  cx: number,
+  x1: number,
+  y0: number,
+  cy: number,
+  y1: number,
+) {
+  const dx = 2 * (1 - t) * (cx - x0) + 2 * t * (x1 - cx);
+  const dy = 2 * (1 - t) * (cy - y0) + 2 * t * (y1 - cy);
+  return (Math.atan2(dy, dx) * 180) / Math.PI;
+}
+
+function controlPoint(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  strength: number,
+  peak: number,
+) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const length = Math.sqrt(dx * dx + dy * dy);
+  if (length > 0) {
+    return {
+      x: x0 + dx * peak + (-dy / length) * strength * length,
+      y: y0 + dy * peak + (dx / length) * strength * length,
+    };
+  }
+  return { x: x0, y: y0 };
+}
+
+export function createArcMixer({
+  strength = 0.5,
+  peak = 0.5,
+  direction,
+  rotate = false,
+}: {
+  strength?: number;
+  peak?: number;
+  direction?: "cw" | "ccw";
+  rotate?: boolean | number;
+} = {}) {
+  const rotateAmount =
+    rotate === true ? 1 : typeof rotate === "number" ? rotate : 0;
+  let lastSign: number | undefined;
+
+  return (from: { x: number; y: number }, to: { x: number; y: number }) => {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    let curve =
+      direction === "cw"
+        ? -strength
+        : direction === "ccw"
+          ? strength
+          : (Math.abs(dx) >= Math.abs(dy) ? dx : dy) < 0
+            ? -strength
+            : strength;
+
+    let ctrl = controlPoint(from.x, from.y, to.x, to.y, curve, peak);
+
+    if (direction === undefined) {
+      const vertical = Math.abs(dx) < Math.abs(dy);
+      const midX = from.x + dx * peak;
+      const midY = from.y + dy * peak;
+      const sign = Math.sign(vertical ? ctrl.x - midX : ctrl.y - midY);
+      if (lastSign !== undefined && sign !== 0 && sign !== lastSign) {
+        curve = -curve;
+        ctrl = controlPoint(from.x, from.y, to.x, to.y, curve, peak);
+      } else if (sign !== 0) {
+        lastSign = sign;
+      }
+    }
+
+    const startAngle = rotateAmount
+      ? tangentAngle(0, from.x, ctrl.x, to.x, from.y, ctrl.y, to.y)
+      : 0;
+    const endAngle = rotateAmount
+      ? tangentAngle(1, from.x, ctrl.x, to.x, from.y, ctrl.y, to.y)
+      : 0;
+    const angleDelta = rotateAmount ? wrap(-180, 180, endAngle - startAngle) : 0;
+
+    return (t: number) => {
+      const point: { x: number; y: number; rotate?: number } = {
+        x: quadratic(t, from.x, ctrl.x, to.x),
+        y: quadratic(t, from.y, ctrl.y, to.y),
+      };
+      if (rotateAmount) {
+        const angle = tangentAngle(
+          t,
+          from.x,
+          ctrl.x,
+          to.x,
+          from.y,
+          ctrl.y,
+          to.y,
+        );
+        point.rotate =
+          wrap(-180, 180, angle - (startAngle + angleDelta * t)) * rotateAmount;
+      }
+      return point;
+    };
+  };
+}
+
+/**
+ * Flies a product image along a smooth quadratic Bezier arc into the
+ * `[data-cart-target="true"]` basket button, then bounces the cart + pings.
+ */
+export async function launchFlyToCart({
+  imageSrc,
+  fromRect,
+  duration = 0.52,
+}: {
+  imageSrc: string;
+  fromRect: DOMRect;
+  duration?: number;
+}) {
+  if (typeof window === "undefined") return;
+  const basket = document.querySelector<HTMLElement>(
+    '[data-cart-target="true"]',
+  );
+  if (!basket) return;
+
+  const to = basket.getBoundingClientRect();
+  const size = 64;
+  const startX = fromRect.left + fromRect.width / 2 - size / 2;
+  const startY = fromRect.top + fromRect.height / 2 - size / 2;
+  const dx = to.left + to.width / 2 - (fromRect.left + fromRect.width / 2);
+  const dy = to.top + to.height / 2 - (fromRect.top + fromRect.height / 2);
+
+  const flyer = document.createElement("div");
+  flyer.style.cssText = [
+    "position:fixed",
+    `left:${startX}px`,
+    `top:${startY}px`,
+    `width:${size}px`,
+    `height:${size}px`,
+    "border-radius:18px",
+    "overflow:hidden",
+    "pointer-events:none",
+    "z-index:9999",
+    "background:#ffffff",
+    "box-shadow:0 14px 32px -6px rgba(0,0,0,0.28),0 0 0 2px rgba(255,92,0,0.65)",
+    "will-change:transform,opacity",
+  ].join(";");
+
+  const img = document.createElement("img");
+  img.src = imageSrc;
+  img.alt = "";
+  img.style.cssText =
+    "width:100%;height:100%;object-fit:contain;padding:4px;background:#faf8f5;";
+  flyer.appendChild(img);
+  document.body.appendChild(flyer);
+
+  const mix = createArcMixer({
+    strength: 0.42,
+    peak: 0.2,
+    rotate: 0.85,
+    direction: "cw",
+  });
+  const path = mix({ x: 0, y: 0 }, { x: dx, y: dy });
+
+  let prevX = 0;
+  let prevY = 0;
+  let vx = 0;
+  let vy = 0;
+
+  await animate(0, 1, {
+    duration,
+    ease: [0.74, 0.18, 0.93, 0.69],
+    onUpdate: (progress) => {
+      const pt = path(progress);
+      vx = (pt.x - prevX) * 60;
+      vy = (pt.y - prevY) * 60;
+      prevX = pt.x;
+      prevY = pt.y;
+      const scale = 1 + (0.38 - 1) * progress;
+      const opacity = progress < 0.92 ? 1 : 1 - (progress - 0.92) / 0.08;
+      flyer.style.transform = `translate3d(${pt.x}px, ${pt.y}px, 0) rotate(${pt.rotate ?? 0}deg) scale(${scale})`;
+      flyer.style.opacity = String(Math.max(0, opacity));
+    },
+  });
+
+  flyer.remove();
+
+  // Spring bounce on the cart icon
+  animate(
+    basket,
+    { x: [vx * 0.012, 0], y: [vy * 0.012, 0], scale: [1.18, 1] },
+    { type: "spring", stiffness: 500, damping: 14 },
+  );
+
+  // Expanding ping ring around the cart icon
+  const ping = basket.querySelector<HTMLElement>('[data-cart-ping="true"]');
+  if (ping) {
+    animate(
+      ping,
+      { scale: [1, 2.1], opacity: [0.75, 0] },
+      { duration: 0.48, ease: "easeOut" },
+    );
+  }
+}
+
+function BasketIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="26"
+      height="26"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m15 11-1 9" />
+      <path d="m19 11-4-7" />
+      <path d="M2 11h20" />
+      <path d="m3.5 11 1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4" />
+      <path d="M4.5 15.5h15" />
+      <path d="m5 11 4-7" />
+      <path d="m9 11 1 9" />
+    </svg>
+  );
+}
+
+export function AddToBasket({
+  strength = 0.5,
+  peak = 0.15,
+  rotate = 0.9,
+  duration = 0.45,
+  basketVelocityFactor = 0.05,
+  direction = "cw",
+}: {
+  strength?: number;
+  peak?: number;
+  rotate?: boolean | number;
+  duration?: number;
+  basketVelocityFactor?: number;
+  direction?: "cw" | "ccw" | "auto";
+} = {}) {
+  const [scope, animateElement] = useAnimate();
+  const shoeRef = useRef<HTMLDivElement>(null);
+  const basketRef = useRef<HTMLDivElement>(null);
+  const pingRef = useRef<HTMLDivElement>(null);
+  const [busy, setBusy] = useState(false);
+  const x = useMotionValue(0);
+  const y = useMotionValue(0);
+  const rotation = useMotionValue(0);
+  const scale = useMotionValue(1);
+  const opacity = useMotionValue(1);
+
+  const addToBasket = async () => {
+    const shoe = shoeRef.current;
+    const basket = basketRef.current;
+    const ping = pingRef.current;
+    if (!shoe || !basket || !ping || busy) return;
+
+    setBusy(true);
+    const from = shoe.getBoundingClientRect();
+    const to = basket.getBoundingClientRect();
+    const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+    const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+    const mix = createArcMixer({
+      strength,
+      peak,
+      rotate,
+      direction: direction === "auto" ? undefined : direction,
+    });
+    const path = mix({ x: 0, y: 0 }, { x: dx, y: dy });
+
+    await animate(0, 1, {
+      duration,
+      ease: [0.74, 0.18, 0.93, 0.69],
+      onUpdate: (progress) => {
+        const point = path(progress);
+        x.set(point.x);
+        y.set(point.y);
+        if (point.rotate !== undefined) rotation.set(point.rotate);
+        scale.set(1 + (TILE_TO_BASKET - 1) * progress);
+        opacity.set(progress < 0.95 ? 1 : 1 - (progress - 0.95) / 0.05);
+      },
+    });
+
+    animateElement(
+      basket,
+      { x: 0, y: 0 },
+      {
+        type: "spring",
+        stiffness: 500,
+        damping: 12,
+        x: { inherit: true, velocity: x.getVelocity() * basketVelocityFactor },
+        y: { inherit: true, velocity: y.getVelocity() * basketVelocityFactor },
+      },
+    );
+    animateElement(
+      ping,
+      { scale: [1, 2.2], opacity: [0.8, 0] },
+      { duration: 0.5, ease: "easeOut" },
+    );
+
+    x.set(0);
+    y.set(0);
+    rotation.set(0);
+    scale.set(0.9);
+    opacity.set(0);
+    await animateElement(
+      shoe,
+      { opacity: 1, scale: 1 },
+      {
+        scale: { type: "spring", visualDuration: 0.4, bounce: 0.35 },
+        opacity: { duration: 0.25, ease: "easeOut" },
+      },
+    );
+    scale.set(1);
+    opacity.set(1);
+    setBusy(false);
+  };
+
+  return (
+    <div ref={scope} className="relative flex flex-col items-center gap-6">
+      <div
+        ref={basketRef}
+        className="relative flex h-14 w-14 items-center justify-center rounded-full bg-white text-[#1c1917] shadow-md ring-1 ring-black/5"
+      >
+        <motion.div
+          ref={pingRef}
+          className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#FF5C00] opacity-0"
+        />
+        <BasketIcon />
+      </div>
+      <div className="flex flex-col items-center gap-3">
+        <motion.div
+          ref={shoeRef}
+          className="flex h-40 w-40 items-center justify-center rounded-3xl bg-white shadow-md"
+          style={{ x, y, rotate: rotation, scale, opacity }}
+        >
+          <span className="text-6xl">👟</span>
+        </motion.div>
+        <motion.button
+          type="button"
+          className="rounded-full bg-[#FF5C00] px-5 py-2.5 text-sm font-bold text-white shadow-sm"
+          onClick={addToBasket}
+          disabled={busy}
+          whileHover={{ scale: 1.03 }}
+          whileTap={{ scale: 0.97 }}
+          style={{
+            opacity: busy ? 0.55 : 1,
+            pointerEvents: busy ? "none" : "auto",
+          }}
+        >
+          Add to basket
+        </motion.button>
+      </div>
+    </div>
+  );
+}
+
+export default AddToBasket;

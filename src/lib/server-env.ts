@@ -4,6 +4,8 @@ declare global {
   interface CloudflareEnv {
     PAYSTACK_SECRET_KEY?: string;
     INSFORGE_API_KEY?: string;
+    SUPABASE_URL?: string;
+    SUPABASE_SERVICE_ROLE_KEY?: string;
   }
 }
 
@@ -16,11 +18,11 @@ declare global {
 export function getServerSecret(name: string): string | undefined {
   try {
     const value = (getCloudflareContext().env as Record<string, unknown>)[name];
-    if (typeof value === "string" && value.length > 0) return value;
+    if (typeof value === "string" && value.trim().length > 0) return value.trim();
   } catch {
     // `next dev` has no Worker context.
   }
 
-  const fromProcess = process.env[name];
+  const fromProcess = process.env[name]?.trim();
   return fromProcess && fromProcess.length > 0 ? fromProcess : undefined;
 }

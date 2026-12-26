@@ -1,30 +1,32 @@
-import { createClient, type InsForgeClient } from "@insforge/sdk";
+import { createClient } from "@supabase/supabase-js";
+import { type CompatClient } from "./insforge";
+import { getServerSecret } from "./server-env";
 
-let adminClient: InsForgeClient | null = null;
+let adminClient: CompatClient | null = null;
 
 /**
- * Server-side InsForge admin client using the service-role API key.
+ * Server-side Supabase admin client using the service_role key.
  * Bypasses RLS — only use in trusted server routes (API handlers, webhooks).
  */
-export function getInsforgeAdminClient(): InsForgeClient | null {
+export function getInsforgeAdminClient(): CompatClient | null {
   const baseUrl =
-    process.env.INSFORGE_URL ||
-    process.env.NEXT_PUBLIC_INSFORGE_URL ||
-    "https://z8676cm7.us-east.insforge.app";
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    getServerSecret("SUPABASE_URL" as keyof CloudflareEnv);
 
-  const apiKey = process.env.INSFORGE_API_KEY;
+  const serviceKey =
+    getServerSecret("SUPABASE_SERVICE_ROLE_KEY" as keyof CloudflareEnv) ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!apiKey || !baseUrl) {
-    console.warn("INSFORGE_API_KEY or INSFORGE_URL not set — admin client unavailable.");
+  if (!baseUrl || !serviceKey) {
+    console.warn("NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY not set — admin client unavailable.");
     return null;
   }
 
   if (!adminClient) {
-    // Use the anon client with the API key injected as a service key header
-    adminClient = createClient({
-      baseUrl,
-      anonKey: apiKey,
+    const sb = createClient(baseUrl, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
     });
+    adminClient = Object.assign(sb, { database: sb }) as CompatClient;
   }
 
   return adminClient;
